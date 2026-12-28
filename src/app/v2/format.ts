@@ -9,6 +9,13 @@ const signed = (value: number) => {
   return `${rounded < 0 ? '−' : '+'}${Math.abs(rounded).toFixed(1)}`
 }
 
+/** 달러는 $351.54, 원화는 ₩27,630 */
+export function price(value: number, currency: string): string {
+  const digits = currency === 'KRW' ? 0 : 2
+  const text = value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  return `${currency === 'KRW' ? '₩' : '$'}${text}`
+}
+
 export const percent = (value: number) => `${signed(value)}%`
 export const points = (value: number) => `${signed(value)}%p`
 

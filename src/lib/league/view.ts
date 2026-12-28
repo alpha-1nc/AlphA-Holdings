@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { kstDayStart } from '@/lib/kst-date'
-import { normalizeTicker } from '@/lib/market/market-date'
+import { loadNames } from '@/lib/names'
 import { findSyncWatchlist } from '@/lib/watchlist'
 import { compute } from './compute'
 import { PLAYERS, SEASON, type PlayerKind } from './season'
@@ -103,25 +103,9 @@ export function standings(all: PlayerSeries[]) {
   }
 }
 
-async function loadNames(): Promise<(ticker: string) => string> {
-  const [positions, holdings, decisions, watchlist] = await Promise.all([
-    prisma.playerPosition.findMany({ where: { name: { not: null } }, select: { ticker: true, name: true }, orderBy: { effectiveFrom: 'desc' } }),
-    prisma.holding.findMany({ where: { name: { not: null } }, select: { ticker: true, name: true } }),
-    prisma.decision.findMany({ where: { name: { not: null } }, select: { ticker: true, name: true }, orderBy: { date: 'desc' } }),
-    prisma.watchlistItem.findMany({ select: { ticker: true, companyName: true } }),
-  ])
-
-  const names = new Map<string, string>()
-  const add = (rawTicker: string, name: string | null) => {
-    const ticker = normalizeTicker(rawTicker)
-    if (name && !names.has(ticker)) names.set(ticker, name)
-  }
-  positions.forEach(p => add(p.ticker, p.name))
-  holdings.forEach(h => add(h.ticker, h.name))
-  decisions.forEach(d => add(d.ticker, d.name))
-  watchlist.forEach(w => add(w.ticker, w.companyName))
-
-  return ticker => (ticker === 'SPY' ? 'S&P500 ETF' : ticker === 'CASH' ? '현금' : (names.get(ticker) ?? ticker))
+async function loadLabels(): Promise<(ticker: string) => string> {
+  const nameOf = await loadNames()
+  return ticker => (ticker === 'SPY' ? 'S&P500 ETF' : ticker === 'CASH' ? '현금' : nameOf(ticker))
 }
 
 function topContributions(items: { ticker: string; value: number }[], nameOf: (ticker: string) => string) {
@@ -197,7 +181,7 @@ export async function getLeagueView(): Promise<LeagueView> {
       where: { date: last, player: { seasonId: season!.id } },
       select: { contributions: true, player: { select: { kind: true } } },
     }),
-    loadNames(),
+    loadLabels(),
   ])
   const contributions = new Map(
     rows.map(r => [r.player.kind, (r.contributions ?? []) as unknown as { ticker: string; value: number }[]]),
@@ -224,7 +208,7 @@ export async function getLeaguePreview(start: string): Promise<LeagueView> {
   )
   if (dates.length < 2) return { state: 'empty', message: '기록이 이틀 이상 있는 날짜를 골라 주세요.' }
 
-  const nameOf = await loadNames()
+  const nameOf = await loadLabels()
   return {
     state: 'running',
     title: '미리보기',

@@ -2,6 +2,7 @@ import { Archivo } from 'next/font/google'
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 
 import styles from './v2.module.css'
+import './v2-page.css'
 import { V2Shell } from './v2-shell'
 import { THEME_KEY } from './theme'
 

@@ -5,7 +5,7 @@ import { collectOrders } from '@/lib/broker/collect-orders'
 import { sanitizeError } from '@/lib/broker/sync-engine'
 import { collectPrices } from '@/lib/market/collect-prices'
 import { normalizeTicker } from '@/lib/market/market-date'
-import { buildDecisions } from '@/lib/decisions/build-decisions'
+import { updateDecisions } from '@/lib/decisions/update-decisions'
 import { checkCronSecret } from '@/lib/cron-secret'
 import { acquireJobLock, releaseJobLock } from '@/lib/job-lock'
 import { kstDateKey } from '@/lib/kst-date'
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   try {
     const orders = await collectOrders({ full: true })
     const prices = await collectPrices({ full: true })
-    const decisions = await buildDecisions(orders.names)
+    const { decisions, skips, fxRates, scores } = await updateDecisions(orders.names)
     const restoredDates = await restoreSnapshots()
 
     return NextResponse.json({
@@ -35,6 +35,9 @@ export async function POST(request: Request) {
       kisWarnings: orders.warnings,
       prices,
       decisions,
+      skips,
+      fxRates,
+      scores,
       restoredDates,
     })
   } catch (e) {

@@ -1,0 +1,17 @@
+/* v2가 떠 있는 동안에만 문서의 바탕색을 맞추고 스크롤을 막는다. 색은 v2.module.css의 --bg와 같다. */
+html:has([data-v2-root]),
+html:has([data-v2-root]) body {
+  background-color: #101112;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+@media (prefers-color-scheme: light) {
+  html:has([data-v2-root]:not([data-theme])),
+  html:has([data-v2-root]:not([data-theme])) body {
+    background-color: #f4f4f3;
+  }
+}
+html:has([data-v2-root][data-theme='light']),
+html:has([data-v2-root][data-theme='light']) body {
+  background-color: #f4f4f3;
+}

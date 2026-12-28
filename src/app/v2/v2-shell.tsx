@@ -9,6 +9,8 @@ import { MenuToggleIcon } from '@/components/layout/menu-toggle-icon'
 
 import { AdminDrawer, MANAGE_PAGES } from './admin-drawer'
 import { THEME_KEY } from './theme'
+import { TitleContext } from './title-context'
+import { useFixedPage } from './use-fixed-page'
 import styles from './v2.module.css'
 
 const TABS = [
@@ -64,9 +66,12 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
   const menuButton = useRef<HTMLButtonElement>(null)
   const main = useRef<HTMLElement>(null)
   const router = useRouter()
-  // 관리 화면은 상단에 뒤로 버튼과 제목을 두고 도크를 숨긴다.
-  const sub = MANAGE_PAGES.find(page => page.href === pathname)
-  const isSub = sub !== undefined
+  // 관리 화면과 종목 화면은 상단에 뒤로 버튼과 제목을 두고 도크를 숨긴다.
+  const manage = MANAGE_PAGES.find(page => page.href === pathname)
+  const isStock = pathname.startsWith('/v2/judge/')
+  const isSub = manage !== undefined || isStock
+  const [pageTitle, setPageTitle] = useState('')
+  useFixedPage()
   const entry = useRef(pathname)
   const movedInApp = useRef(false)
 
@@ -75,18 +80,20 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
     main.current?.scrollTo(0, 0)
   }, [pathname])
 
-  const back = () => (movedInApp.current ? router.back() : router.replace('/v2/league'))
+  const back = () => {
+    if (movedInApp.current) router.back()
+    else router.replace(isStock ? `/v2/judge${window.location.search}` : '/v2/league')
+  }
 
-  // iOS는 키보드가 올라오면 화면을 밀어 올린다. 보이는 영역에 틀을 맞춰 상단을 남긴다.
+  // iOS는 키보드가 올라오면 화면을 밀어 올린다. 바탕은 그대로 두고 안쪽 틀만 보이는 영역에 맞춘다.
   useEffect(() => {
     const viewport = window.visualViewport
-    const root = themeRoot()
-    if (!isSub || !viewport || !root) return
+    const frame = document.querySelector<HTMLElement>('[data-v2-frame]')
+    if (!isSub || !viewport || !frame) return
     const fit = () => {
       if (viewport.scale > 1.01) return
-      root.style.top = `${viewport.offsetTop}px`
-      root.style.height = `${viewport.height}px`
-      root.style.bottom = 'auto'
+      frame.style.top = `${viewport.offsetTop}px`
+      frame.style.height = `${viewport.height}px`
     }
     fit()
     viewport.addEventListener('resize', fit)
@@ -94,7 +101,7 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
     return () => {
       viewport.removeEventListener('resize', fit)
       viewport.removeEventListener('scroll', fit)
-      root.style.top = root.style.height = root.style.bottom = ''
+      frame.style.top = frame.style.height = ''
     }
   }, [isSub])
 
@@ -124,17 +131,17 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
   return (
     // PC에서는 가운데 틀의 바깥도 배경이다.
     <div className={styles.stage} onClick={e => open && e.target === e.currentTarget && close()}>
-      <div className={`${styles.frame} ${open ? styles.dopen : ''} ${sub ? styles.sub : ''}`} data-v2-frame>
+      <div className={`${styles.frame} ${open ? styles.dopen : ''} ${isSub ? styles.sub : ''}`} data-v2-frame>
         {pathname === '/v2/today' && <Logo size={620} className={styles.wm} />}
         <header className={styles.hd}>
-          {sub ? (
+          {isSub ? (
             <>
               <button type="button" className={styles.ib} aria-label="뒤로" onClick={back}>
-                <svg viewBox="0 0 24 24" width="25" height="25" className={styles.backIcon} aria-hidden>
+                <svg viewBox="0 0 24 24" width="29" height="29" className={styles.backIcon} aria-hidden>
                   <path d="M15 5l-7 7 7 7" />
                 </svg>
               </button>
-              <h1 className={styles.title}>{sub.title}</h1>
+              <h1 className={styles.title}>{manage?.title ?? pageTitle}</h1>
             </>
           ) : (
             <>
@@ -147,7 +154,7 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
                 aria-controls="v2-drawer"
                 onClick={() => setOpen(v => !v)}
               >
-                <MenuToggleIcon open={open} strokeWidth={2.1} width={28} height={28} className={styles.menuIcon} />
+                <MenuToggleIcon open={open} strokeWidth={2.1} width={33} height={33} className={styles.menuIcon} />
               </button>
               <div className={styles.br}>
                 <Logo size={34} />
@@ -158,7 +165,7 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
             </>
           )}
           <button type="button" className={styles.ib} aria-label="화면 밝기 전환" onClick={toggleTheme}>
-            <svg viewBox="0 0 25 25" width="23" height="23" className={styles.themeIcon} aria-hidden>
+            <svg viewBox="0 0 25 25" width="28" height="28" className={styles.themeIcon} aria-hidden>
               {SUN_PATHS.map(d => (
                 <path key={d} className={styles.sun} pathLength={1} d={d} />
               ))}
@@ -170,10 +177,10 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
         <AdminDrawer open={open} onNavigate={() => setOpen(false)} />
         <main ref={main} className={styles.main} inert={open}>
           <div key={pathname} className={styles.in}>
-            {children}
+            <TitleContext value={setPageTitle}>{children}</TitleContext>
           </div>
         </main>
-        {!sub && (
+        {!isSub && (
           <nav className={styles.dock} aria-label="메뉴" inert={open}>
             {TABS.map(tab => (
               <Link

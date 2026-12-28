@@ -1,5 +1,18 @@
-import styles from '../v2.module.css'
+import { sanitizeError } from '@/lib/broker/sync-engine'
 
-export default function V2JudgePage() {
-  return <p className={styles.mu}>다음 단계에서 만듭니다</p>
+import { LoadError } from '../league/load-error'
+import { JudgeScreen } from './judge-screen'
+import { loadSummary, type Summary } from './summary'
+
+export const dynamic = 'force-dynamic'
+
+export default async function V2JudgePage() {
+  let summary: Summary
+  try {
+    summary = await loadSummary()
+  } catch (error) {
+    console.error('[v2] 판단 기록을 불러오지 못함:', sanitizeError(error))
+    return <LoadError what="판단 기록을" reason={sanitizeError(error)} />
+  }
+  return <JudgeScreen summary={summary} />
 }

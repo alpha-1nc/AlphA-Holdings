@@ -137,3 +137,15 @@ export async function restoreCandidate(id: string): Promise<Result> {
   revalidateCandidates()
   return { ok: true }
 }
+
+/** 판단 이유 한 줄 */
+export async function saveReason(id: string, text: string): Promise<Result> {
+  if (typeof id !== 'string' || typeof text !== 'string') return { ok: false, error: '입력이 올바르지 않습니다.' }
+  try {
+    await prisma.decision.update({ where: { id }, data: { reason: text.slice(0, 200).trim() || null } })
+    return { ok: true }
+  } catch (error) {
+    console.error('[v2] 이유 저장 실패:', sanitizeError(error))
+    return { ok: false, error: sanitizeError(error) }
+  }
+}

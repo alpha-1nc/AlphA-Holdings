@@ -50,13 +50,18 @@ async function groupTransactions() {
   return [...groups.values()]
 }
 
-async function latestClose(ticker: string, date: { equals?: Date; lte?: Date; lt?: Date }) {
+export async function latestClose(ticker: string, date: { equals?: Date; lte?: Date; lt?: Date }) {
   const price = await prisma.dailyPrice.findFirst({
     where: { ticker, date },
     orderBy: { date: 'desc' },
     select: { close: true },
   })
   return price?.close ?? null
+}
+
+/** 판단 날짜의 SPY 종가. KR은 그 날짜에 끝나지 않은 미국 장을 뺀다. */
+export function spyCloseAt(date: Date, market: Market) {
+  return latestClose('SPY', market === 'US' ? { lte: date } : { lt: date })
 }
 
 /** Transaction에서 BUY·SELL 판단 기록을 만든다. 다시 실행해도 결과가 같다. */
@@ -84,7 +89,7 @@ export async function buildDecisions(extraNames?: Map<string, string>) {
       priceEstimated = true
     }
 
-    const spyPrice = await latestClose('SPY', market === 'US' ? { lte: date } : { lt: date })
+    const spyPrice = await spyCloseAt(date, market)
     // 이름을 못 찾으면 name을 넣지 않아 기존 이름을 유지한다.
     const name = holdingNames.get(ticker) ?? extraNames?.get(ticker)
     const values = { ...(name ? { name } : {}), startPrice, priceEstimated, spyPrice, quantity }

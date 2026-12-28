@@ -105,6 +105,10 @@ export function Candidates({ items }: { items: Item[] }) {
     <div className={styles.pg}>
       <input
         type="search"
+        name="ticker-search"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         className={styles.find}
         value={query}
         aria-label="종목 찾기"

@@ -4,6 +4,7 @@ import { callBroker } from '@/lib/broker/rate-limit'
 import { sanitizeError } from '@/lib/broker/sync-engine'
 import { tossGet } from '@/lib/broker/toss-client'
 import { findSyncWatchlist } from '@/lib/watchlist'
+import { FX_TICKER } from './collect-fx'
 import { guessMarket, isDayFinished, marketDay, normalizeTicker, type Market } from './market-date'
 
 const PROFILE_ID = process.env.SYNC_PROFILE_ID!
@@ -100,6 +101,9 @@ async function findTargets(): Promise<Target[]> {
   watchlist.forEach(w => add(w.ticker, w.addedCurrency))
 
   // DailyPrice는 US·KR만 다루므로 엔화 종목은 제외
+  // 환율은 따로 받는다.
+  found.delete(FX_TICKER)
+
   return [...found]
     .filter(([, entry]) => entry.market !== undefined || !entry.unsupported)
     .map(([ticker, entry]) => ({
@@ -136,7 +140,7 @@ async function fetchCandles({ ticker, market }: Target, from?: Date): Promise<Pr
     const params: Record<string, string> = { interval: '1d', count: '200', symbol: ticker }
     if (before) params.before = before
     const data = await callBroker('TOSS', () => tossGet('/api/v1/candles', params))
-    const candles: any[] = data.result?.candles
+    const candles: { timestamp: string; closePrice: string; currency: Currency }[] = data.result?.candles
     if (!Array.isArray(candles)) throw new Error('캔들 목록이 배열이 아님')
     if (page === 1 && candles.length === 0) throw new Error('캔들이 없음')
 

@@ -8,7 +8,7 @@ import {
 } from '@/lib/broker/sync-engine'
 import { collectOrders } from '@/lib/broker/collect-orders'
 import { collectPrices } from '@/lib/market/collect-prices'
-import { buildDecisions } from '@/lib/decisions/build-decisions'
+import { updateDecisions } from '@/lib/decisions/update-decisions'
 import { runLeague } from '@/lib/league/run-league'
 import { checkCronSecret } from '@/lib/cron-secret'
 import { acquireJobLock, releaseJobLock } from '@/lib/job-lock'
@@ -93,7 +93,10 @@ async function runCron() {
   })
   await runStep('PRICES', () => collectPrices({ full: false }))
   if (steps.ORDERS.ok && steps.PRICES.ok) {
-    await runStep('DECISIONS', () => buildDecisions(names))
+    await runStep('DECISIONS', async () => {
+      const { decisions, ...rest } = await updateDecisions(names)
+      return { ...decisions, ...rest }
+    })
   } else {
     steps.DECISIONS = { ok: false, skipped: true }
   }
