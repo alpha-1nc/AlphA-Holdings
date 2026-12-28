@@ -18,6 +18,16 @@ async function recordCandidates(playerId: string, today: Date, warnings: string[
     }
     const market =
       item.addedCurrency === 'USD' ? 'US' : item.addedCurrency === 'KRW' ? 'KR' : guessMarket(ticker)
+    // 새 비중을 맞출 종가가 없는 후보를 넣으면 compute() 전체가 실패하므로 여기서 뺀다.
+    const price = await prisma.dailyPrice.findFirst({
+      where: { ticker, date: market === 'US' ? { lt: today } : { lte: today } },
+      orderBy: { date: 'desc' },
+      select: { close: true },
+    })
+    if (!price || !(price.close > 0)) {
+      warnings.push(`후보에서 제외(종가 없음): ${ticker}`)
+      continue
+    }
     picks.set(ticker, { ticker, name: item.companyName, market })
   }
 

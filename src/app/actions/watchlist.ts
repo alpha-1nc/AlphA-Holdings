@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 export async function getWatchlistItems(profileId: WorkspaceProfile) {
   const label = getProfileLabel(profileId);
   return prisma.watchlistItem.findMany({
-    where: { profileId: label },
+    where: { profileId: label, removedAt: null },
     orderBy: { addedAt: "desc" },
   });
 }
@@ -32,10 +32,15 @@ export async function addWatchlistItem(
     riskNotes: data.riskNotes?.trim() || null,
   };
 
+  const where = { profileId_ticker: { profileId: label, ticker } };
+  const existing = await prisma.watchlistItem.findUnique({ where, select: { removedAt: true } });
+  // 지웠던 종목을 다시 추가하면 지금 새로 더한 것으로 본다.
+  const revived = existing?.removedAt ? { removedAt: null, addedAt: new Date() } : {};
+
   await prisma.watchlistItem.upsert({
-    where: { profileId_ticker: { profileId: label, ticker } },
+    where,
     create: { profileId: label, ticker, ...payload, logoUrl: null },
-    update: { ...payload, logoUrl: null, updatedAt: new Date() },
+    update: { ...payload, ...revived, logoUrl: null, updatedAt: new Date() },
   });
   revalidatePath("/watchlist");
 }
@@ -88,6 +93,6 @@ export async function updateWatchlistItem(
 }
 
 export async function deleteWatchlistItem(id: string) {
-  await prisma.watchlistItem.delete({ where: { id } });
+  await prisma.watchlistItem.update({ where: { id }, data: { removedAt: new Date() } });
   revalidatePath("/watchlist");
 }

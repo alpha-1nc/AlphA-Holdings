@@ -1,0 +1,113 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+
+import type { Currency } from '@/generated/prisma'
+import { prisma } from '@/lib/prisma'
+import { callBroker } from '@/lib/broker/rate-limit'
+import { sanitizeError } from '@/lib/broker/sync-engine'
+import { tossGet } from '@/lib/broker/toss-client'
+import { getAdminData, type AdminData } from '@/lib/league/admin'
+import { savePicks, type Pick, type PickPlayer } from '@/lib/league/save-picks'
+import { isDayFinished, marketDay, normalizeTicker, type Market } from '@/lib/market/market-date'
+
+type Result = { ok: true } | { ok: false; error: string }
+
+export async function loadAdmin(): Promise<{ ok: true; data: AdminData } | { ok: false; error: string }> {
+  try {
+    return { ok: true, data: await getAdminData() }
+  } catch (error) {
+    console.error('[v2] 관리 메뉴를 불러오지 못함:', sanitizeError(error))
+    return { ok: false, error: sanitizeError(error) }
+  }
+}
+
+export async function submitPicks(
+  player: PickPlayer,
+  text: string,
+  dryRun: boolean,
+): Promise<{ ok: boolean; effectiveFrom: string; picks: Pick[]; errors: string[] }> {
+  const failed = (message: string) => ({ ok: false, effectiveFrom: '', picks: [], errors: [message] })
+  if ((player !== 'CLAUDE' && player !== 'CHATGPT') || typeof text !== 'string' || typeof dryRun !== 'boolean') {
+    return failed('입력이 올바르지 않습니다.')
+  }
+  try {
+    const result = await savePicks({ player, text, dryRun })
+    if (result.ok && !dryRun) revalidatePath('/v2/league')
+    return result
+  } catch (error) {
+    console.error('[v2] 종목 등록 실패:', sanitizeError(error))
+    return failed(sanitizeError(error))
+  }
+}
+
+async function findProfileLabel() {
+  const profile = await prisma.profile.findUnique({
+    where: { id: process.env.SYNC_PROFILE_ID! },
+    select: { label: true },
+  })
+  if (!profile) throw new Error('SYNC_PROFILE_ID에 해당하는 Profile이 없음')
+  return profile.label
+}
+
+/** 가장 최근에 장이 끝난 날의 종가와 통화 */
+async function findLastClose(ticker: string, market: Market) {
+  const data = await callBroker('TOSS', () =>
+    tossGet('/api/v1/candles', { interval: '1d', count: '10', symbol: ticker }),
+  )
+  const candles: { timestamp: string; closePrice: string; currency: string }[] = data.result?.candles ?? []
+  return candles
+    .map(c => ({ day: marketDay(new Date(c.timestamp), market), close: Number.parseFloat(c.closePrice), currency: c.currency }))
+    .filter(c => c.close > 0 && isDayFinished(c.day, market))
+    .sort((a, b) => b.day.getTime() - a.day.getTime())[0]
+}
+
+export async function addCandidate(input: { symbol: string; name: string; region: string }): Promise<Result> {
+  const market = input.region === 'US' || input.region === 'KR' ? input.region : null
+  if (!market) return { ok: false, error: '미국과 한국 종목만 더할 수 있습니다.' }
+  const ticker = normalizeTicker(String(input.symbol).trim().toUpperCase())
+  const companyName = String(input.name).trim().slice(0, 100) || ticker
+  if (!/^[A-Z0-9.\-]{1,10}$/.test(ticker)) return { ok: false, error: `티커 형식이 아닙니다 (${ticker})` }
+
+  try {
+    const profileId = await findProfileLabel()
+    const where = { profileId_ticker: { profileId, ticker } }
+    const existing = await prisma.watchlistItem.findUnique({ where, select: { removedAt: true } })
+    if (existing && !existing.removedAt) return { ok: false, error: '이미 목록에 있습니다.' }
+
+    const last = await findLastClose(ticker, market)
+    if (!last) return { ok: false, error: `시세가 없어 저장하지 않았습니다 (${ticker})` }
+    if (last.currency !== (market === 'US' ? 'USD' : 'KRW')) {
+      return { ok: false, error: `시세 통화(${last.currency})가 달라 저장하지 않았습니다 (${ticker})` }
+    }
+
+    const price = { addedPrice: last.close, addedCurrency: last.currency as Currency }
+    await prisma.watchlistItem.upsert({
+      where,
+      create: { profileId, ticker, companyName, ...price },
+      update: { companyName, ...price, removedAt: null, addedAt: new Date() },
+    })
+  } catch (error) {
+    console.error('[v2] 후보 추가 실패:', sanitizeError(error))
+    return { ok: false, error: `저장하지 못했습니다: ${sanitizeError(error)}` }
+  }
+  revalidatePath('/v2/league')
+  revalidatePath('/watchlist')
+  return { ok: true }
+}
+
+export async function removeCandidate(id: string): Promise<Result> {
+  try {
+    const profileId = await findProfileLabel()
+    await prisma.watchlistItem.updateMany({
+      where: { id: String(id), profileId, removedAt: null },
+      data: { removedAt: new Date() },
+    })
+  } catch (error) {
+    console.error('[v2] 후보 삭제 실패:', sanitizeError(error))
+    return { ok: false, error: `빼지 못했습니다: ${sanitizeError(error)}` }
+  }
+  revalidatePath('/v2/league')
+  revalidatePath('/watchlist')
+  return { ok: true }
+}

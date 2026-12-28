@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { AppDrawer } from "@/components/layout/app-drawer";
 import { AppHeader } from "@/components/layout/app-header";
 import { ShellBackground } from "@/components/layout/shell-background";
@@ -23,6 +25,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  // /v2는 자체 틀을 쓴다.
+  if (pathname === "/v2" || pathname.startsWith("/v2/")) return <>{children}</>;
+
   return (
     <ShellProvider>
       <AppShellInner>{children}</AppShellInner>
