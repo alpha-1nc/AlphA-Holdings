@@ -117,7 +117,7 @@ function Row({ player, value }: { player: ViewPlayer; value: number }) {
         <div>
           {items.map(c => (
             <div key={c.label} className={styles.cb}>
-              <span>{c.label}</span>
+              <span className={styles.cbName}>{c.label}</span>
               <i style={{ width: `${max > 0 ? Math.min(100, (Math.abs(c.value) / max) * 100) : 0}%` }} />
               <span className={styles.n}>{points(c.value)}</span>
             </div>

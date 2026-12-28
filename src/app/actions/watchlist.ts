@@ -35,7 +35,7 @@ export async function addWatchlistItem(
   const where = { profileId_ticker: { profileId: label, ticker } };
   const existing = await prisma.watchlistItem.findUnique({ where, select: { removedAt: true } });
   // 지웠던 종목을 다시 추가하면 지금 새로 더한 것으로 본다.
-  const revived = existing?.removedAt ? { removedAt: null, addedAt: new Date() } : {};
+  const revived = existing?.removedAt ? { removedAt: null, addedAt: new Date(), addedPrice: null, addedCurrency: null } : {};
 
   await prisma.watchlistItem.upsert({
     where,

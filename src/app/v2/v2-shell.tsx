@@ -2,12 +2,12 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { MenuToggleIcon } from '@/components/layout/menu-toggle-icon'
 
-import { AdminDrawer } from './admin-drawer'
+import { AdminDrawer, MANAGE_PAGES } from './admin-drawer'
 import { THEME_KEY } from './theme'
 import styles from './v2.module.css'
 
@@ -62,6 +62,41 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
+  const main = useRef<HTMLElement>(null)
+  const router = useRouter()
+  // 관리 화면은 상단에 뒤로 버튼과 제목을 두고 도크를 숨긴다.
+  const sub = MANAGE_PAGES.find(page => page.href === pathname)
+  const isSub = sub !== undefined
+  const entry = useRef(pathname)
+  const movedInApp = useRef(false)
+
+  useEffect(() => {
+    if (pathname !== entry.current) movedInApp.current = true
+    main.current?.scrollTo(0, 0)
+  }, [pathname])
+
+  const back = () => (movedInApp.current ? router.back() : router.replace('/v2/league'))
+
+  // iOS는 키보드가 올라오면 화면을 밀어 올린다. 보이는 영역에 틀을 맞춰 상단을 남긴다.
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const root = themeRoot()
+    if (!isSub || !viewport || !root) return
+    const fit = () => {
+      if (viewport.scale > 1.01) return
+      root.style.top = `${viewport.offsetTop}px`
+      root.style.height = `${viewport.height}px`
+      root.style.bottom = 'auto'
+    }
+    fit()
+    viewport.addEventListener('resize', fit)
+    viewport.addEventListener('scroll', fit)
+    return () => {
+      viewport.removeEventListener('resize', fit)
+      viewport.removeEventListener('scroll', fit)
+      root.style.top = root.style.height = root.style.bottom = ''
+    }
+  }, [isSub])
 
   const close = useCallback(() => {
     setOpen(false)
@@ -89,26 +124,39 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
   return (
     // PC에서는 가운데 틀의 바깥도 배경이다.
     <div className={styles.stage} onClick={e => open && e.target === e.currentTarget && close()}>
-      <div className={`${styles.frame} ${open ? styles.dopen : ''}`}>
+      <div className={`${styles.frame} ${open ? styles.dopen : ''} ${sub ? styles.sub : ''}`} data-v2-frame>
         {pathname === '/v2/today' && <Logo size={620} className={styles.wm} />}
         <header className={styles.hd}>
-          <button
-            ref={menuButton}
-            type="button"
-            className={styles.ib}
-            aria-label={open ? '메뉴 닫기' : '메뉴 열기'}
-            aria-expanded={open}
-            aria-controls="v2-drawer"
-            onClick={() => setOpen(v => !v)}
-          >
-            <MenuToggleIcon open={open} strokeWidth={2.1} width={28} height={28} className={styles.menuIcon} />
-          </button>
-          <div className={styles.br}>
-            <Logo size={34} />
-            <div>
-              AlphA <span>Holdings</span>
-            </div>
-          </div>
+          {sub ? (
+            <>
+              <button type="button" className={styles.ib} aria-label="뒤로" onClick={back}>
+                <svg viewBox="0 0 24 24" width="25" height="25" className={styles.backIcon} aria-hidden>
+                  <path d="M15 5l-7 7 7 7" />
+                </svg>
+              </button>
+              <h1 className={styles.title}>{sub.title}</h1>
+            </>
+          ) : (
+            <>
+              <button
+                ref={menuButton}
+                type="button"
+                className={styles.ib}
+                aria-label={open ? '메뉴 닫기' : '메뉴 열기'}
+                aria-expanded={open}
+                aria-controls="v2-drawer"
+                onClick={() => setOpen(v => !v)}
+              >
+                <MenuToggleIcon open={open} strokeWidth={2.1} width={28} height={28} className={styles.menuIcon} />
+              </button>
+              <div className={styles.br}>
+                <Logo size={34} />
+                <div>
+                  AlphA <span>Holdings</span>
+                </div>
+              </div>
+            </>
+          )}
           <button type="button" className={styles.ib} aria-label="화면 밝기 전환" onClick={toggleTheme}>
             <svg viewBox="0 0 25 25" width="23" height="23" className={styles.themeIcon} aria-hidden>
               {SUN_PATHS.map(d => (
@@ -119,29 +167,31 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
           </button>
         </header>
         <button type="button" className={styles.ov} aria-label="메뉴 닫기" tabIndex={-1} onClick={close} />
-        <AdminDrawer open={open} />
-        <main className={styles.main} inert={open}>
+        <AdminDrawer open={open} onNavigate={() => setOpen(false)} />
+        <main ref={main} className={styles.main} inert={open}>
           <div key={pathname} className={styles.in}>
             {children}
           </div>
         </main>
-        <nav className={styles.dock} aria-label="메뉴" inert={open}>
-          {TABS.map(tab => (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              aria-label={tab.label}
-              aria-current={pathname === tab.href ? 'page' : undefined}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <path d={tab.d} />
-              </svg>
-              <span>
-                <b>{tab.label}</b>
-              </span>
-            </Link>
-          ))}
-        </nav>
+        {!sub && (
+          <nav className={styles.dock} aria-label="메뉴" inert={open}>
+            {TABS.map(tab => (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                aria-label={tab.label}
+                aria-current={pathname === tab.href ? 'page' : undefined}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path d={tab.d} />
+                </svg>
+                <span>
+                  <b>{tab.label}</b>
+                </span>
+              </Link>
+            ))}
+          </nav>
+        )}
       </div>
     </div>
   )

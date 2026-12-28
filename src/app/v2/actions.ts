@@ -13,6 +13,14 @@ import { isDayFinished, marketDay, normalizeTicker, type Market } from '@/lib/ma
 
 type Result = { ok: true } | { ok: false; error: string }
 
+const UNDO_LIMIT_MS = 10 * 60 * 1000
+
+function revalidateCandidates() {
+  revalidatePath('/v2/league')
+  revalidatePath('/v2/manage/candidates')
+  revalidatePath('/watchlist')
+}
+
 export async function loadAdmin(): Promise<{ ok: true; data: AdminData } | { ok: false; error: string }> {
   try {
     return { ok: true, data: await getAdminData() }
@@ -33,7 +41,10 @@ export async function submitPicks(
   }
   try {
     const result = await savePicks({ player, text, dryRun })
-    if (result.ok && !dryRun) revalidatePath('/v2/league')
+    if (result.ok && !dryRun) {
+      revalidatePath('/v2/league')
+      revalidatePath('/v2/manage/picks')
+    }
     return result
   } catch (error) {
     console.error('[v2] 종목 등록 실패:', sanitizeError(error))
@@ -64,7 +75,7 @@ async function findLastClose(ticker: string, market: Market) {
 
 export async function addCandidate(input: { symbol: string; name: string; region: string }): Promise<Result> {
   const market = input.region === 'US' || input.region === 'KR' ? input.region : null
-  if (!market) return { ok: false, error: '미국과 한국 종목만 더할 수 있습니다.' }
+  if (!market) return { ok: false, error: '미국과 한국 종목만 추가할 수 있습니다.' }
   const ticker = normalizeTicker(String(input.symbol).trim().toUpperCase())
   const companyName = String(input.name).trim().slice(0, 100) || ticker
   if (!/^[A-Z0-9.\-]{1,10}$/.test(ticker)) return { ok: false, error: `티커 형식이 아닙니다 (${ticker})` }
@@ -91,8 +102,7 @@ export async function addCandidate(input: { symbol: string; name: string; region
     console.error('[v2] 후보 추가 실패:', sanitizeError(error))
     return { ok: false, error: `저장하지 못했습니다: ${sanitizeError(error)}` }
   }
-  revalidatePath('/v2/league')
-  revalidatePath('/watchlist')
+  revalidateCandidates()
   return { ok: true }
 }
 
@@ -105,9 +115,25 @@ export async function removeCandidate(id: string): Promise<Result> {
     })
   } catch (error) {
     console.error('[v2] 후보 삭제 실패:', sanitizeError(error))
-    return { ok: false, error: `빼지 못했습니다: ${sanitizeError(error)}` }
+    return { ok: false, error: `삭제하지 못했습니다: ${sanitizeError(error)}` }
   }
-  revalidatePath('/v2/league')
-  revalidatePath('/watchlist')
+  revalidateCandidates()
+  return { ok: true }
+}
+
+/** 삭제를 되돌린다. 더한 날과 그때 가격은 그대로 두고, 10분이 지나면 되돌리지 않는다. */
+export async function restoreCandidate(id: string): Promise<Result> {
+  try {
+    const profileId = await findProfileLabel()
+    const { count } = await prisma.watchlistItem.updateMany({
+      where: { id: String(id), profileId, removedAt: { gte: new Date(Date.now() - UNDO_LIMIT_MS) } },
+      data: { removedAt: null },
+    })
+    if (count === 0) return { ok: false, error: '삭제한 지 10분이 지나 되돌릴 수 없습니다.' }
+  } catch (error) {
+    console.error('[v2] 후보 되돌리기 실패:', sanitizeError(error))
+    return { ok: false, error: `되돌리지 못했습니다: ${sanitizeError(error)}` }
+  }
+  revalidateCandidates()
   return { ok: true }
 }

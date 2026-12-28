@@ -29,7 +29,7 @@ function kstParts(iso: string) {
 /** 저장 시각 → 한국 날짜 "1월 4일" */
 export function koDay(iso: string): string {
   const get = kstParts(iso)
-  return `${get('month')}월 ${get('day')}일`
+  return `${Number(get('month'))}월 ${Number(get('day'))}일`
 }
 
 /** 저장 시각 → 한국 시간 "1월 4일 16:30" */

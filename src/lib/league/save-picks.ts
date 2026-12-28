@@ -25,10 +25,46 @@ export interface Pick {
 
 interface ParsedLine {
   line: number
+  /** 붙여 넣은 그대로의 줄. 오류에 함께 보여 준다. */
+  source: string
   ticker: string
   market: Market
   name: string
   percent: number
+}
+
+interface SourceLine {
+  line: number
+  text: string
+}
+
+const lineError = ({ line, source }: { line: number; source: string }, message: string) =>
+  `${line}행: ${message} → ${source}`
+
+/**
+ * 답변 전체에서 종목 표가 있는 줄만 고른다.
+ * 1) |가 든 첫 코드 블록 2) "티커 | 시장" 제목부터 |가 없는 줄 전까지 3) 전체
+ */
+function tableLines(text: string): SourceLine[] {
+  const lines = text.replaceAll('｜', '|').split(/\r?\n/).map((t, i) => ({ line: i + 1, text: t.trim() }))
+
+  let block: SourceLine[] | null = null
+  for (const current of lines) {
+    if (current.text.startsWith('```')) {
+      if (block?.some(l => l.text.includes('|'))) return block
+      block = block ? null : []
+    } else {
+      block?.push(current)
+    }
+  }
+  // 닫히지 않은 코드 블록
+  if (block?.some(l => l.text.includes('|'))) return block
+
+  const header = lines.findIndex(l => /^\|?\s*티커\s*\|\s*시장/.test(l.text))
+  if (header === -1) return lines
+  const rest = lines.slice(header)
+  const end = rest.findIndex(l => l.text && !l.text.includes('|'))
+  return end === -1 ? rest : rest.slice(0, end)
 }
 
 function parsePicks(text: string) {
@@ -39,40 +75,39 @@ function parsePicks(text: string) {
   let weightsValid = true
   let total = 0
 
-  text.split(/\r?\n/).forEach((raw, i) => {
-    const line = i + 1
-    const trimmed = raw.trim()
-    if (!trimmed || trimmed.startsWith('```') || !trimmed.includes('|')) return
-    if (/^[\s|:-]*---[\s|:-]*$/.test(trimmed)) return
+  for (const { line, text: source } of tableLines(text)) {
+    if (!source || source.startsWith('```') || !source.includes('|')) continue
+    if (/^[\s|:-]*---[\s|:-]*$/.test(source)) continue
 
-    const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
-    if (cells[0] === '티커' && cells[1]?.startsWith('시장')) return
+    const cells = source.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
+    if (cells[0] === '티커' && cells[1]?.startsWith('시장')) continue
 
+    const fail = (message: string) => errors.push(lineError({ line, source }, message))
     dataLines++
     if (cells.length !== 4) {
-      errors.push(`${line}행: 4칸이 아님 (티커 | 시장 | 종목명 | 비중)`)
+      fail('4칸이 아님 (티커 | 시장 | 종목명 | 비중)')
       weightsValid = false
-      return
+      continue
     }
 
     const [ticker, market, name, weight] = cells
     const percent = /^\d+\s*%?$/.test(weight) ? Number.parseInt(weight, 10) : 0
     if (percent < 1) {
-      errors.push(`${line}행: 비중은 1 이상의 정수여야 함 (${weight})`)
+      fail(`비중은 1 이상의 정수여야 함 (${weight})`)
       weightsValid = false
     }
     total += percent
-    if (tickers.has(ticker)) errors.push(`${line}행: 중복 티커 (${ticker})`)
+    if (tickers.has(ticker)) fail(`중복 티커 (${ticker})`)
     tickers.add(ticker)
 
     if (market !== 'US' && market !== 'KR') {
-      errors.push(`${line}행: 시장은 US 또는 KR (${market})`)
+      fail(`시장은 US 또는 KR (${market})`)
     } else if (!TICKER_PATTERN[market].test(ticker)) {
-      errors.push(`${line}행: ${market} 티커 형식이 아님 (${ticker})`)
+      fail(`${market} 티커 형식이 아님 (${ticker})`)
     } else {
-      rows.push({ line, ticker, market, name, percent })
+      rows.push({ line, source, ticker, market, name, percent })
     }
-  })
+  }
 
   if (dataLines === 0) {
     errors.push('종목이 없음')
@@ -83,19 +118,20 @@ function parsePicks(text: string) {
   return { rows, errors }
 }
 
-async function checkQuote({ line, ticker, market }: ParsedLine): Promise<string | null> {
+async function checkQuote(row: ParsedLine): Promise<string | null> {
+  const { ticker, market } = row
   try {
     const data = await callBroker('TOSS', () =>
       tossGet('/api/v1/candles', { interval: '1d', count: '200', symbol: ticker }),
     )
     const candles: { currency?: string }[] = data.result?.candles
-    if (!Array.isArray(candles) || candles.length === 0) return `${line}행: 시세가 없음 (${ticker})`
+    if (!Array.isArray(candles) || candles.length === 0) return lineError(row, `시세가 없음 (${ticker})`)
     if (candles[0].currency !== CURRENCY[market]) {
-      return `${line}행: 시세 통화(${candles[0].currency})가 ${market} 시장과 다름 (${ticker})`
+      return lineError(row, `시세 통화(${candles[0].currency})가 ${market} 시장과 다름 (${ticker})`)
     }
     return null
   } catch (error) {
-    return `${line}행: 시세 조회 실패 (${ticker}): ${sanitizeError(error)}`
+    return lineError(row, `시세 조회 실패 (${ticker}): ${sanitizeError(error)}`)
   }
 }
 
@@ -125,7 +161,9 @@ async function planSave(player: PickPlayer) {
 
   const errors: string[] = []
   const pending: Date[] = []
-  if (effectiveFrom > SEASON.endDate) errors.push('시즌이 끝나 적용할 수 없음')
+  const ended = effectiveFrom > SEASON.endDate
+  let applied = false
+  if (ended) errors.push('시즌이 끝나 적용할 수 없음')
 
   if (!preSeason && playerId) {
     const from = quarterStart(effectiveFrom)
@@ -136,11 +174,12 @@ async function planSave(player: PickPlayer) {
       distinct: ['effectiveFrom'],
     })
     for (const batch of batches) {
-      const applied = await prisma.playerDaily.findFirst({
+      const used = await prisma.playerDaily.findFirst({
         where: { playerId, date: { gte: batch.effectiveFrom } },
         select: { id: true },
       })
-      if (applied) {
+      if (used) {
+        applied = true
         errors.push('이번 분기에 이미 적용된 구성이 있음 (분기마다 한 번만 변경 가능)')
         break
       }
@@ -148,7 +187,35 @@ async function planSave(player: PickPlayer) {
     }
   }
 
-  return { effectiveFrom, pending, errors }
+  return { preSeason, effectiveFrom, ended, applied, pending, errors }
+}
+
+export type PickWindow =
+  /** 지금 등록할 수 있다. start~end가 구성이 적용되는 기간, next는 다시 고를 수 있는 분기의 첫날 */
+  | { state: 'open'; preSeason: boolean; start: string; end: string; next: string | null }
+  /** 이번 분기에는 더 바꿀 수 없다. next가 null이면 이번 시즌에는 끝났다. */
+  | { state: 'closed'; next: string | null }
+
+const dateKey = (date: Date) => date.toISOString().slice(0, 10)
+
+/** 등록할 수 있는 기간. savePicks와 같은 규칙(planSave)을 쓴다. */
+export async function pickWindow(player: PickPlayer): Promise<PickWindow> {
+  const { preSeason, effectiveFrom, ended, applied } = await planSave(player)
+  if (ended) return { state: 'closed', next: null }
+
+  const from = quarterStart(effectiveFrom)
+  const nextStart = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 3, 1))
+  const next = nextStart > SEASON.endDate ? null : dateKey(nextStart)
+  if (applied) return { state: 'closed', next }
+
+  const lastDay = new Date(nextStart.getTime() - DAY_MS)
+  return {
+    state: 'open',
+    preSeason,
+    start: dateKey(effectiveFrom),
+    end: dateKey(lastDay < SEASON.endDate ? lastDay : SEASON.endDate),
+    next,
+  }
 }
 
 export async function savePicks({ player, text, dryRun }: { player: PickPlayer; text: string; dryRun: boolean }) {
