@@ -1,5 +1,6 @@
 import type { AccountType, Currency, OrderSide } from '@/generated/prisma'
 import { prisma } from '@/lib/prisma'
+import { fillKoreanNames } from '@/lib/decisions/fill-names'
 import { marketDay, normalizeTicker, type Market } from '@/lib/market/market-date'
 
 const PROFILE_ID = process.env.SYNC_PROFILE_ID!
@@ -99,5 +100,6 @@ export async function buildDecisions(extraNames?: Map<string, string>) {
   }
 
   console.log(`[decisions] 매수 ${counts.BUY}건, 매도 ${counts.SELL}건, 추정가 ${counts.priceEstimated}건`)
+  await fillKoreanNames()
   return counts
 }

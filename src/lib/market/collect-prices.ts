@@ -3,7 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { callBroker } from '@/lib/broker/rate-limit'
 import { sanitizeError } from '@/lib/broker/sync-engine'
 import { tossGet } from '@/lib/broker/toss-client'
-import { isDayFinished, marketDay, normalizeTicker, type Market } from './market-date'
+import { findSyncWatchlist } from '@/lib/watchlist'
+import { guessMarket, isDayFinished, marketDay, normalizeTicker, type Market } from './market-date'
 
 const PROFILE_ID = process.env.SYNC_PROFILE_ID!
 
@@ -72,11 +73,12 @@ async function findTargets(): Promise<Target[]> {
       where: { profileId: PROFILE_ID, accountType: { not: 'CASH' } },
       select: { ticker: true, currency: true, source: true },
     }),
-    prisma.playerPosition.findMany({ select: { ticker: true, market: true }, distinct: ['ticker', 'market'] }),
-    prisma.watchlistItem.findMany({
-      where: { profileId: PROFILE_ID, removedAt: null },
-      select: { ticker: true, addedCurrency: true },
+    prisma.playerPosition.findMany({
+      where: { ticker: { not: 'CASH' } },
+      select: { ticker: true, market: true },
+      distinct: ['ticker', 'market'],
     }),
+    findSyncWatchlist(),
   ])
 
   const found = new Map<string, { market?: Market; held: boolean; unsupported: boolean }>()
@@ -102,7 +104,7 @@ async function findTargets(): Promise<Target[]> {
     .filter(([, entry]) => entry.market !== undefined || !entry.unsupported)
     .map(([ticker, entry]) => ({
       ticker,
-      market: entry.market ?? (/^\d[0-9A-Z]{5}$/.test(ticker) ? 'KR' : 'US'),
+      market: entry.market ?? guessMarket(ticker),
       held: entry.held,
     }))
 }

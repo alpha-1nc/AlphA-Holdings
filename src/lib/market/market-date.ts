@@ -8,6 +8,11 @@ export function normalizeTicker(ticker: string): string {
   return ticker.replace(/\.(KS|KQ)$/i, '')
 }
 
+/** 통화 정보가 없는 종목의 시장 추정: 숫자로 시작하는 6자리는 KR */
+export function guessMarket(ticker: string): Market {
+  return /^\d[0-9A-Z]{5}$/.test(ticker) ? 'KR' : 'US'
+}
+
 function zonedParts(date: Date, market: Market) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: TIME_ZONE[market],

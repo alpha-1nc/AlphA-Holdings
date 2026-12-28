@@ -9,15 +9,16 @@ import {
 import { collectOrders } from '@/lib/broker/collect-orders'
 import { collectPrices } from '@/lib/market/collect-prices'
 import { buildDecisions } from '@/lib/decisions/build-decisions'
+import { runLeague } from '@/lib/league/run-league'
 import { checkCronSecret } from '@/lib/cron-secret'
 import { acquireJobLock, releaseJobLock } from '@/lib/job-lock'
 import { kstDateKey } from '@/lib/kst-date'
 
-const STEPS = ['DAILY', 'ORDERS', 'PRICES', 'DECISIONS'] as const
+const STEPS = ['DAILY', 'ORDERS', 'PRICES', 'DECISIONS', 'LEAGUE'] as const
 
 type StepResult = { ok: boolean; skipped?: boolean; error?: string; [key: string]: unknown }
 
-// GET /api/cron — 서버 cron이 호출하는 EOD 동기화 + 일별·주간 스냅샷 + 체결·종가·판단 수집
+// GET /api/cron — 서버 cron이 호출하는 EOD 동기화 + 일별·주간 스냅샷 + 체결·종가·판단 수집 + 리그 계산
 // 서버 crontab은 UTC: 07:30, 07:40, 07:50 (한국 16:30, 16:40, 16:50)에 호출한다.
 // 단계별로 오늘(한국 날짜) 성공 기록이 없는 것만 실행한다. 요청 헤더 x-cron-secret = CRON_SECRET 필요.
 export async function GET(request: Request) {
@@ -95,6 +96,11 @@ async function runCron() {
     await runStep('DECISIONS', () => buildDecisions(names))
   } else {
     steps.DECISIONS = { ok: false, skipped: true }
+  }
+  if (steps.DAILY.ok && steps.PRICES.ok) {
+    await runStep('LEAGUE', () => runLeague())
+  } else {
+    steps.LEAGUE = { ok: false, skipped: true }
   }
 
   const ok = Object.values(steps).every(step => step.ok)

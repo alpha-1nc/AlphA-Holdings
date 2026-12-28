@@ -20,6 +20,7 @@ export type SyncSource =
   | 'PRICES'
   | 'DECISIONS'
   | 'DAILY'
+  | 'LEAGUE'
 
 /** 토큰·키가 섞일 수 있는 부분을 가린다. */
 export function sanitizeError(error: unknown): string {
