@@ -3,14 +3,95 @@ import {
   computeBrokerCostBasisMetrics,
   holdingProfitLossKrw,
 } from '@/lib/profit'
-import { getWeekMonday } from '@/lib/week-snapshot'
+import { kstDateKey, kstDayStart, kstWeekMonday } from '@/lib/kst-date'
 import { getTossAccounts, getTossHoldings, getTossExchangeRate } from './toss-client'
 import { getKisIsaHoldings } from './kis-client'
 
 const PROFILE_ID = process.env.SYNC_PROFILE_ID!
 
-export async function syncHoldings() {
+export type SyncTrigger = 'CRON' | 'MANUAL'
+export type SyncSource = 'TOSS' | 'KIS' | 'DAILY'
+
+/** 토큰·키가 섞일 수 있는 부분을 가린다. */
+function sanitizeError(error: unknown): string {
+  let message = error instanceof Error ? error.message : String(error)
+  const secrets = [
+    process.env.TOSS_CLIENT_ID,
+    process.env.TOSS_CLIENT_SECRET,
+    process.env.KIS_APP_KEY,
+    process.env.KIS_APP_SECRET,
+    process.env.KIS_CANO,
+    process.env.CRON_SECRET,
+  ]
+  for (const secret of secrets) {
+    if (secret) message = message.replaceAll(secret, '[REDACTED]')
+  }
+  return message.replace(/[A-Za-z0-9._~+\/=-]{32,}/g, '[REDACTED]').slice(-1000)
+}
+
+/** 동기화 결과 기록. 저장에 실패해도 호출자는 계속 진행한다. */
+export async function writeSyncLog(trigger: SyncTrigger, source: SyncSource, error?: unknown) {
+  try {
+    await prisma.syncLog.create({
+      data: {
+        dateKey: kstDateKey(),
+        trigger,
+        source,
+        ok: error === undefined,
+        error: error === undefined ? null : sanitizeError(error),
+      },
+    })
+  } catch (logError) {
+    console.error('[sync] SyncLog 저장 실패:', sanitizeError(logError))
+  }
+}
+
+async function withSyncLog<T>(trigger: SyncTrigger, source: SyncSource, run: () => Promise<T>): Promise<T> {
+  try {
+    const result = await run()
+    await writeSyncLog(trigger, source)
+    return result
+  } catch (error) {
+    await writeSyncLog(trigger, source, error)
+    throw error
+  }
+}
+
+/** 증권사 응답에 없는(전부 판) 종목 삭제. MANUAL은 대상이 아니다. */
+async function removeSoldHoldings(
+  source: 'TOSS' | 'KIS',
+  held: { accountType: string; ticker: string }[],
+) {
+  const existing = await prisma.holding.findMany({
+    where: { profileId: PROFILE_ID, source },
+    select: { id: true, accountType: true, ticker: true },
+  })
+  if (existing.length === 0) return
+
+  if (held.length === 0) {
+    throw new Error(`${source} 응답에 종목이 없음: DB의 ${existing.length}종목을 삭제하지 않고 중단`)
+  }
+
+  const heldKeys = new Set(held.map(h => `${h.accountType}:${h.ticker}`))
+  const soldIds = existing
+    .filter(h => !heldKeys.has(`${h.accountType}:${h.ticker}`))
+    .map(h => h.id)
+  if (soldIds.length === 0) return
+
+  await prisma.holding.deleteMany({ where: { id: { in: soldIds } } })
+  console.log(`[sync] ${source} 전량 매도 ${soldIds.length}종목 삭제`)
+}
+
+export async function syncHoldings(trigger: SyncTrigger = 'MANUAL') {
   console.log('[sync] 동기화 시작')
+  const { usdRate, tossCount } = await withSyncLog(trigger, 'TOSS', syncTossHoldings)
+  const kisCount = await withSyncLog(trigger, 'KIS', syncKisHoldings)
+
+  console.log('[sync] 동기화 완료')
+  return { tossCount, kisCount, usdRate }
+}
+
+async function syncTossHoldings() {
   const usdRate = await getTossExchangeRate()
   console.log(`[sync] 환율: 1 USD = ${usdRate} KRW`)
 
@@ -21,7 +102,8 @@ export async function syncHoldings() {
   if (!mainAccount) throw new Error('토스 계좌를 찾을 수 없음')
 
   const tossData = await getTossHoldings(mainAccount.accountSeq)
-  const tossItems: any[] = tossData.items ?? []
+  if (!Array.isArray(tossData?.items)) throw new Error('토스 응답의 종목 목록이 배열이 아님')
+  const tossItems: any[] = tossData.items
 
   for (const item of tossItems) {
     const isKr = item.marketCountry === 'KR'
@@ -71,14 +153,26 @@ export async function syncHoldings() {
       },
     })
   }
+  await removeSoldHoldings(
+    'TOSS',
+    tossItems.map(item => ({
+      accountType: item.marketCountry === 'KR' ? 'KR_DIRECT' : 'US_DIRECT',
+      ticker: item.symbol,
+    })),
+  )
   console.log(`[sync] 토스 ${tossItems.length}종목 완료`)
 
-  // ── 2) KIS ISA 동기화 ────────────────────────────────────
+  return { usdRate, tossCount: tossItems.length }
+}
+
+// ── 2) KIS ISA 동기화 ────────────────────────────────────
+async function syncKisHoldings() {
   const { holdings: kisItems } = await getKisIsaHoldings()
+  if (!Array.isArray(kisItems)) throw new Error('KIS 응답의 종목 목록이 배열이 아님')
 
-  for (const item of kisItems) {
-    if (!item.pdno || parseFloat(item.hldg_qty) === 0) continue
+  const heldItems = kisItems.filter(item => item.pdno && parseFloat(item.hldg_qty) !== 0)
 
+  for (const item of heldItems) {
     const quantity = parseFloat(item.hldg_qty)
     const marketValue = parseFloat(item.evlu_amt)
     // KIS: bfdy_cprs_icdc = 전일 대비 주당 등락 → 보유수량 곱하면 일간 평가손익(원)
@@ -125,13 +219,13 @@ export async function syncHoldings() {
       },
     })
   }
+  await removeSoldHoldings(
+    'KIS',
+    heldItems.map(item => ({ accountType: 'ISA', ticker: item.pdno })),
+  )
   console.log(`[sync] KIS ISA ${kisItems.length}종목 완료`)
 
-  // ── 3) 일별·주간 스냅샷 적재 ──────────────────────────────
-  await saveSnapshot(usdRate)
-
-  console.log('[sync] 동기화 완료')
-  return { tossCount: tossItems.length, kisCount: kisItems.length, usdRate }
+  return kisItems.length
 }
 
 /** 보유 평가금 합 + 현금(가능 시). 현재 브로커 API에 예수금 미연동 → 평가금만. */
@@ -142,9 +236,10 @@ function computeTotalAssetKrw(holdings: Awaited<ReturnType<typeof prisma.holding
   return totalValueKrw + cashKrw
 }
 
-async function saveSnapshot(usdRate: number) {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+/** 현재 Holding 기준 일별·주간 스냅샷 적재 (한국 날짜) */
+export async function recordDailySnapshot(usdRate: number) {
+  const now = new Date()
+  const today = kstDayStart(now)
 
   const holdings = await prisma.holding.findMany({ where: { profileId: PROFILE_ID } })
   const { totalValueKrw, totalPurchaseCostKrw } = computeBrokerCostBasisMetrics(holdings)
@@ -197,7 +292,7 @@ async function saveSnapshot(usdRate: number) {
 
   console.log(`[sync] 일별 스냅샷: ${today.toISOString().slice(0, 10)}, 총 ${Math.round(totalValueKrw / 10000)}만원`)
 
-  const weekMonday = getWeekMonday(new Date())
+  const weekMonday = kstWeekMonday(now)
   await prisma.portfolioSnapshot.upsert({
     where: {
       profileId_date_snapshotKind: {

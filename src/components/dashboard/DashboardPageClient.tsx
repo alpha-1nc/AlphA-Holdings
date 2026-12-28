@@ -18,6 +18,7 @@ import {
     type DashboardAccountGroupFilter,
 } from "@/lib/accountGroups";
 import { getDashboardInvestmentNewInflows } from "@/app/actions/dashboard";
+import { refreshHoldings } from "@/app/actions/sync";
 import { formatWeekChartLabel, formatWeeksAgoEn, getWeekMonday } from "@/lib/week-snapshot";
 import {
     computeBrokerCostBasisMetrics,
@@ -333,9 +334,8 @@ export function DashboardPageClient() {
     const handleSync = useCallback(async () => {
         setSyncing(true);
         try {
-            const res = await fetch("/api/sync", { method: "POST" });
-            const data = await res.json();
-            if (!res.ok || !data.ok) throw new Error(data.error ?? "동기화 실패");
+            const data = await refreshHoldings();
+            if (!data.ok) throw new Error(data.error ?? "동기화 실패");
             toast.success("동기화 완료");
             await fetchRealtimeData();
         } catch (e) {

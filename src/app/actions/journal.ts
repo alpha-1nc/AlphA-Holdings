@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { syncHoldingsSafe } from "@/lib/broker/sync-holdings-safe";
 import { getTossExchangeRate } from "@/lib/broker/toss-client";
+import { kstDayStart } from "@/lib/kst-date";
 import {
   buildJournalFrozenSnapshotFromHoldings,
   buildJournalFrozenSnapshotFromRawPositions,
@@ -143,11 +144,7 @@ async function buildFrozenSnapshotAfterSync(usdRate: number): Promise<{
       where: {
         profileId,
         snapshotKind: "DAILY",
-        date: (() => {
-          const d = new Date();
-          d.setHours(0, 0, 0, 0);
-          return d;
-        })(),
+        date: kstDayStart(),
       },
     }),
   ]);

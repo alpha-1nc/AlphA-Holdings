@@ -19,6 +19,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { refreshHoldings } from "@/app/actions/sync";
 import type { AccountType, Holding } from "@/generated/prisma";
 import { useTheme } from "@/components/layout/theme-provider";
 import { StockLogo } from "@/components/stock/stock-logo";
@@ -114,9 +115,8 @@ export function CommandPalette({ triggerClassName }: CommandPaletteProps) {
   const handleSync = useCallback(async () => {
     setSyncing(true);
     try {
-      const res = await fetch("/api/sync", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error ?? "동기화 실패");
+      const data = await refreshHoldings();
+      if (!data.ok) throw new Error(data.error ?? "동기화 실패");
       toast.success("동기화 완료");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "동기화 중 오류");

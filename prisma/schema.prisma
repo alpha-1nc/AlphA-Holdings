@@ -219,6 +219,9 @@ model WatchlistItem {
   riskNotes      String?  @map("risk_notes")
   tag            String   @default("관심")
   addedAt        DateTime @default(now()) @map("added_at")
+  addedPrice     Float?    @map("added_price")
+  addedCurrency  Currency? @map("added_currency")
+  removedAt      DateTime? @map("removed_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@unique([profileId, ticker])
@@ -328,4 +331,107 @@ model BrokerToken {
   updatedAt   DateTime      @updatedAt
 
   @@unique([source])
+}
+
+// ── v2: 시즌 ──
+model Season {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  startDate DateTime
+  endDate   DateTime
+  status    String         @default("UPCOMING") // UPCOMING | ACTIVE | ENDED
+  players   LeaguePlayer[]
+  createdAt DateTime       @default(now())
+}
+
+// ── v2: 리그 선수 ──
+model LeaguePlayer {
+  id          String           @id @default(cuid())
+  seasonId    String
+  season      Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  kind        String           // BOSS | BOSS_FROZEN | CLAUDE | CHATGPT | SP500 | CANDIDATES
+  displayName String
+  positions   PlayerPosition[]
+  days        PlayerDaily[]
+  createdAt   DateTime         @default(now())
+
+  @@unique([seasonId, kind])
+}
+
+// ── v2: 선수가 고른 종목과 비중 ──
+model PlayerPosition {
+  id            String       @id @default(cuid())
+  playerId      String
+  player        LeaguePlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  effectiveFrom DateTime
+  ticker        String
+  name          String?
+  market        String       // US | KR
+  weight        Float        // 0~1
+  createdAt     DateTime     @default(now())
+
+  @@unique([playerId, effectiveFrom, ticker])
+}
+
+// ── v2: 선수별 하루 성적 ──
+model PlayerDaily {
+  id            String       @id @default(cuid())
+  playerId      String
+  player        LeaguePlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  date          DateTime
+  indexValue    Float        // 시즌 시작 = 100
+  contributions Json?
+  createdAt     DateTime     @default(now())
+
+  @@unique([playerId, date])
+}
+
+// ── v2: 종목별 종가 ──
+model DailyPrice {
+  id        String   @id @default(cuid())
+  ticker    String
+  market    String   // US | KR
+  date      DateTime // 해당 시장의 거래일
+  close     Float
+  currency  Currency
+  createdAt DateTime @default(now())
+
+  @@unique([ticker, date])
+}
+
+// ── v2: 판단 기록 ──
+model Decision {
+  id             String    @id @default(cuid())
+  kind           String    // BUY | SELL | SKIP
+  ticker         String
+  name           String?
+  market         String    // US | KR
+  accountType    String    // AccountType 값. SKIP은 NONE
+  currency       Currency
+  date           DateTime
+  startPrice     Float
+  priceEstimated Boolean   @default(false)
+  spyPrice       Float?
+  quantity       Float?
+  reason         String?
+  closedAt       DateTime?
+  score3m        Float?
+  score1y        Float?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([kind, ticker, date, accountType])
+}
+
+// ── v2: 동기화 기록 ──
+model SyncLog {
+  id      String   @id @default(cuid())
+  runAt   DateTime @default(now())
+  dateKey String   // 한국 날짜 YYYY-MM-DD
+  trigger String   // CRON | MANUAL
+  source  String   // TOSS | KIS | DAILY
+  ok      Boolean
+  error   String?
+
+  @@index([dateKey, source])
 }
