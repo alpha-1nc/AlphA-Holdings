@@ -27,9 +27,12 @@ async function load(ticker: string, year: unknown, kind: KindKey) {
   const now = new Date()
   const today = kstDateKey(now)
 
-  const outcome = (score: number | null, date: Date, months: number): Outcome => {
+  // 끝 날짜 전에 닫은 판단은 그 기간의 결과를 보여 주지 않는다.
+  const outcome = (score: number | null, date: Date, months: number, closedAt: Date | null): Outcome | null => {
+    const end = monthsLater(date, months)
+    if (closedAt && closedAt < end) return null
     if (score !== null) return { score }
-    const key = monthsLater(date, months).toISOString().slice(0, 10)
+    const key = end.toISOString().slice(0, 10)
     if (key < today) return { score: null }
     const prefix = key.slice(0, 4) === today.slice(0, 4) ? '' : `${key.slice(0, 4)}년 `
     return { waiting: `${prefix}${koDate(key)}` }
@@ -48,8 +51,8 @@ async function load(ticker: string, year: unknown, kind: KindKey) {
       closed: d.closedAt !== null,
       endPrice: current.price,
       score: current.score,
-      after3m: outcome(d.score3m, d.date, 3),
-      after1y: outcome(d.score1y, d.date, 12),
+      after3m: outcome(d.score3m, d.date, 3, d.closedAt),
+      after1y: outcome(d.score1y, d.date, 12, d.closedAt),
       reason: d.reason ?? '',
     }
   })

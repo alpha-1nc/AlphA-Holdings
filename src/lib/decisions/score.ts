@@ -92,15 +92,15 @@ export async function saveScores(): Promise<number> {
     where: { OR: [{ score3m: null }, { score1y: null }] },
   })
   const book = await loadPriceBook(decisions.map(d => d.ticker))
-  const spyLast = book.lastDate(BENCHMARK)
-  if (!spyLast) return 0
-
   const updates = []
   for (const decision of decisions) {
     for (const { field, months } of HORIZONS) {
       if (decision[field] !== null) continue
       const end = monthsLater(decision.date, months)
-      if (spyLast < end || (decision.closedAt && decision.closedAt < end)) continue
+      if (decision.closedAt && decision.closedAt < end) continue
+      // 계산에 쓰는 값이 모두 끝 날짜까지 저장돼 있어야 한다. 모자라면 다음 실행에서 다시 본다.
+      const needed = [BENCHMARK, decision.ticker, ...(decision.market === 'KR' ? [FX_TICKER] : [])]
+      if (needed.some(ticker => !((book.lastDate(ticker)?.getTime() ?? 0) >= end.getTime()))) continue
       const { score } = evaluate(decision, end, book)
       if (score === null) continue
       updates.push(prisma.decision.updateMany({ where: { id: decision.id, [field]: null }, data: { [field]: score } }))

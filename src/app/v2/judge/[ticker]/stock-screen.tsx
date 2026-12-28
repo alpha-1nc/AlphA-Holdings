@@ -20,8 +20,8 @@ export interface DecisionView {
   closed: boolean
   endPrice: number | null
   score: number | null
-  after3m: Outcome
-  after1y: Outcome
+  after3m: Outcome | null
+  after1y: Outcome | null
   reason: string
 }
 
@@ -99,10 +99,12 @@ export function StockScreen({ name, decisions, empty }: { name: string; decision
                     )}
                   </span>
                 </div>
-                <div className={styles.fx}>
-                  <After label="3개월 뒤" outcome={d.after3m} />
-                  <After label="1년 뒤" outcome={d.after1y} />
-                </div>
+                {(d.after3m || d.after1y) && (
+                  <div className={styles.fx}>
+                    {d.after3m && <After label="3개월 뒤" outcome={d.after3m} />}
+                    {d.after1y && <After label="1년 뒤" outcome={d.after1y} />}
+                  </div>
+                )}
                 <ReasonInput id={d.id} initial={d.reason} />
               </div>
             </div>

@@ -64,6 +64,15 @@ export function spyCloseAt(date: Date, market: Market) {
   return latestClose('SPY', market === 'US' ? { lte: date } : { lt: date })
 }
 
+/** 가격이 그날 종가와 크게 다르면 분할로 보고 종가를 쓴다. */
+export async function adjustForSplit(price: number, ticker: string, date: Date, market: Market) {
+  const close = await latestClose(ticker, market === 'US' ? { lte: date } : { equals: date })
+  if (close !== null && Math.abs(price - close) > close * SPLIT_THRESHOLD) {
+    return { startPrice: close, priceEstimated: true }
+  }
+  return { startPrice: price, priceEstimated: false }
+}
+
 /** Transaction에서 BUY·SELL 판단 기록을 만든다. 다시 실행해도 결과가 같다. */
 export async function buildDecisions(extraNames?: Map<string, string>) {
   const holdings = await prisma.holding.findMany({
@@ -81,13 +90,7 @@ export async function buildDecisions(extraNames?: Map<string, string>) {
   for (const group of await groupTransactions()) {
     const { kind, ticker, date, accountType, market, currency, quantity } = group
 
-    let startPrice = group.amount / quantity
-    let priceEstimated = false
-    const close = await latestClose(ticker, market === 'US' ? { lte: date } : { equals: date })
-    if (close !== null && Math.abs(startPrice - close) > close * SPLIT_THRESHOLD) {
-      startPrice = close
-      priceEstimated = true
-    }
+    const { startPrice, priceEstimated } = await adjustForSplit(group.amount / quantity, ticker, date, market)
 
     const spyPrice = await spyCloseAt(date, market)
     // 이름을 못 찾으면 name을 넣지 않아 기존 이름을 유지한다.

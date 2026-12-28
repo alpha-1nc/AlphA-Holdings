@@ -1,6 +1,6 @@
 import type { Currency } from '@/generated/prisma'
 import { prisma } from '@/lib/prisma'
-import { latestClose, spyCloseAt } from '@/lib/decisions/build-decisions'
+import { adjustForSplit, latestClose, spyCloseAt } from '@/lib/decisions/build-decisions'
 import { guessMarket, marketDay, normalizeTicker, type Market } from '@/lib/market/market-date'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -57,12 +57,12 @@ export async function buildSkips(): Promise<number> {
       continue
     }
 
-    const startPrice = item.addedPrice ?? (await latestClose(ticker, { lte: date }))
-    if (startPrice === null) continue
+    const basePrice = item.addedPrice ?? (await latestClose(ticker, { lte: date }))
+    if (basePrice === null) continue
 
     const values = {
       name: item.companyName,
-      startPrice,
+      ...(await adjustForSplit(basePrice, ticker, date, market)),
       spyPrice: await spyCloseAt(date, market),
       closedAt: earliest(
         bought.find(b => b.date > date)?.date,
