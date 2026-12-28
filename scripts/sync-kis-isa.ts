@@ -1,12 +1,12 @@
 import { prisma } from '../src/lib/prisma'
-import { getKisIsaHoldings } from '../src/lib/broker/kis-client'
+import { getKisHoldings } from '../src/lib/broker/kis-client'
 
 const PROFILE_ID = process.env.SYNC_PROFILE_ID
 
 async function main() {
   if (!PROFILE_ID) throw new Error('SYNC_PROFILE_ID required')
 
-  const { holdings: kisItems } = await getKisIsaHoldings()
+  const { holdings: kisItems } = await getKisHoldings('ISA')
   let updated = 0
 
   for (const item of kisItems) {

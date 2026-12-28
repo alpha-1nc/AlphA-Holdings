@@ -1,3 +1,4 @@
+import type { AccountType } from '@/generated/prisma'
 import { prisma } from '@/lib/prisma'
 import {
   computeBrokerCostBasisMetrics,
@@ -5,15 +6,23 @@ import {
 } from '@/lib/profit'
 import { kstDateKey, kstDayStart, kstWeekMonday } from '@/lib/kst-date'
 import { getTossAccounts, getTossHoldings, getTossExchangeRate } from './toss-client'
-import { getKisIsaHoldings } from './kis-client'
+import { getKisHoldings, isKisPensionConfigured, type KisAccount } from './kis-client'
+import { normalizeTicker } from '@/lib/market/market-date'
 
 const PROFILE_ID = process.env.SYNC_PROFILE_ID!
 
 export type SyncTrigger = 'CRON' | 'MANUAL'
-export type SyncSource = 'TOSS' | 'KIS' | 'DAILY'
+export type SyncSource =
+  | 'TOSS'
+  | 'KIS'
+  | 'KIS_PENSION'
+  | 'ORDERS'
+  | 'PRICES'
+  | 'DECISIONS'
+  | 'DAILY'
 
 /** 토큰·키가 섞일 수 있는 부분을 가린다. */
-function sanitizeError(error: unknown): string {
+export function sanitizeError(error: unknown): string {
   let message = error instanceof Error ? error.message : String(error)
   const secrets = [
     process.env.TOSS_CLIENT_ID,
@@ -21,6 +30,9 @@ function sanitizeError(error: unknown): string {
     process.env.KIS_APP_KEY,
     process.env.KIS_APP_SECRET,
     process.env.KIS_CANO,
+    process.env.KIS_PENSION_APP_KEY,
+    process.env.KIS_PENSION_APP_SECRET,
+    process.env.KIS_PENSION_CANO,
     process.env.CRON_SECRET,
   ]
   for (const secret of secrets) {
@@ -57,19 +69,23 @@ async function withSyncLog<T>(trigger: SyncTrigger, source: SyncSource, run: () 
   }
 }
 
-/** 증권사 응답에 없는(전부 판) 종목 삭제. MANUAL은 대상이 아니다. */
+/**
+ * 증권사 응답에 없는(전부 판) 종목 삭제. MANUAL은 대상이 아니다.
+ * 삭제와 빈 응답 보호는 source + accountTypes 단위 안에서만 한다.
+ */
 async function removeSoldHoldings(
   source: 'TOSS' | 'KIS',
+  accountTypes: AccountType[],
   held: { accountType: string; ticker: string }[],
 ) {
   const existing = await prisma.holding.findMany({
-    where: { profileId: PROFILE_ID, source },
+    where: { profileId: PROFILE_ID, source, accountType: { in: accountTypes } },
     select: { id: true, accountType: true, ticker: true },
   })
   if (existing.length === 0) return
 
   if (held.length === 0) {
-    throw new Error(`${source} 응답에 종목이 없음: DB의 ${existing.length}종목을 삭제하지 않고 중단`)
+    throw new Error(`${source} ${accountTypes.join('/')} 응답에 종목이 없음: DB의 ${existing.length}종목을 삭제하지 않고 중단`)
   }
 
   const heldKeys = new Set(held.map(h => `${h.accountType}:${h.ticker}`))
@@ -79,16 +95,19 @@ async function removeSoldHoldings(
   if (soldIds.length === 0) return
 
   await prisma.holding.deleteMany({ where: { id: { in: soldIds } } })
-  console.log(`[sync] ${source} 전량 매도 ${soldIds.length}종목 삭제`)
+  console.log(`[sync] ${source} ${accountTypes.join('/')} 전량 매도 ${soldIds.length}종목 삭제`)
 }
 
 export async function syncHoldings(trigger: SyncTrigger = 'MANUAL') {
   console.log('[sync] 동기화 시작')
   const { usdRate, tossCount } = await withSyncLog(trigger, 'TOSS', syncTossHoldings)
-  const kisCount = await withSyncLog(trigger, 'KIS', syncKisHoldings)
+  const kisCount = await withSyncLog(trigger, 'KIS', () => syncKisHoldings('ISA'))
+  const pensionCount = isKisPensionConfigured()
+    ? await withSyncLog(trigger, 'KIS_PENSION', () => syncKisHoldings('PENSION'))
+    : 0
 
   console.log('[sync] 동기화 완료')
-  return { tossCount, kisCount, usdRate }
+  return { tossCount, kisCount, pensionCount, usdRate }
 }
 
 async function syncTossHoldings() {
@@ -155,6 +174,7 @@ async function syncTossHoldings() {
   }
   await removeSoldHoldings(
     'TOSS',
+    ['US_DIRECT', 'KR_DIRECT'],
     tossItems.map(item => ({
       accountType: item.marketCountry === 'KR' ? 'KR_DIRECT' : 'US_DIRECT',
       ticker: item.symbol,
@@ -165,9 +185,9 @@ async function syncTossHoldings() {
   return { usdRate, tossCount: tossItems.length }
 }
 
-// ── 2) KIS ISA 동기화 ────────────────────────────────────
-async function syncKisHoldings() {
-  const { holdings: kisItems } = await getKisIsaHoldings()
+// ── 2) KIS 동기화 (ISA · 연금) ───────────────────────────
+async function syncKisHoldings(account: KisAccount) {
+  const { holdings: kisItems } = await getKisHoldings(account)
   if (!Array.isArray(kisItems)) throw new Error('KIS 응답의 종목 목록이 배열이 아님')
 
   const heldItems = kisItems.filter(item => item.pdno && parseFloat(item.hldg_qty) !== 0)
@@ -183,14 +203,14 @@ async function syncKisHoldings() {
         profileId_source_accountType_ticker: {
           profileId: PROFILE_ID,
           source: 'KIS',
-          accountType: 'ISA',
+          accountType: account,
           ticker: item.pdno,
         },
       },
       create: {
         profileId: PROFILE_ID,
         source: 'KIS',
-        accountType: 'ISA',
+        accountType: account,
         ticker: item.pdno,
         name: item.prdt_name,
         marketCountry: 'KR',
@@ -221,11 +241,34 @@ async function syncKisHoldings() {
   }
   await removeSoldHoldings(
     'KIS',
-    heldItems.map(item => ({ accountType: 'ISA', ticker: item.pdno })),
+    [account],
+    heldItems.map(item => ({ accountType: account, ticker: item.pdno })),
   )
-  console.log(`[sync] KIS ISA ${kisItems.length}종목 완료`)
+  if (account === 'PENSION') {
+    await removeDuplicatedManualPension(heldItems.map(item => item.pdno))
+  }
+  console.log(`[sync] KIS ${account} ${kisItems.length}종목 완료`)
 
   return kisItems.length
+}
+
+/** 한투에서 들어온 연금 종목의 수동 입력분 삭제 (이중 합산 방지) */
+async function removeDuplicatedManualPension(kisTickers: string[]) {
+  const manual = await prisma.holding.findMany({
+    where: { profileId: PROFILE_ID, source: 'MANUAL', accountType: 'PENSION' },
+    select: { id: true, ticker: true },
+  })
+  const held = new Set(kisTickers.map(normalizeTicker))
+  const duplicated = manual.filter(h => held.has(normalizeTicker(h.ticker)))
+  const remaining = manual.filter(h => !held.has(normalizeTicker(h.ticker)))
+
+  if (duplicated.length > 0) {
+    await prisma.holding.deleteMany({ where: { id: { in: duplicated.map(h => h.id) } } })
+    console.log(`[sync] 연금 수동 입력 ${duplicated.length}종목 삭제 (한투 연동분과 중복)`)
+  }
+  if (remaining.length > 0) {
+    console.warn(`[sync] 한투 응답에 없는 연금 수동 종목 유지: ${remaining.map(h => h.ticker).join(', ')}`)
+  }
 }
 
 /** 보유 평가금 합 + 현금(가능 시). 현재 브로커 API에 예수금 미연동 → 평가금만. */

@@ -16,7 +16,7 @@ export class TossApiError extends Error {
   }
 }
 
-async function tossGet(path: string, params?: Record<string, string>, accountSeq?: number) {
+export async function tossGet(path: string, params?: Record<string, string>, accountSeq?: number) {
   const token = await getTossAccessToken()
   const url = new URL(`${TOSS_BASE}${path}`)
   if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))

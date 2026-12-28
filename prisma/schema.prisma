@@ -233,6 +233,7 @@ enum HoldingSource {
   TOSS
   KIS
   MANUAL
+  KIS_PENSION // BrokerToken 토큰 구분 전용. Holding·Transaction은 KIS + accountType PENSION
 }
 
 enum OrderSide {

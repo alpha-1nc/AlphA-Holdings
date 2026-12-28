@@ -1,33 +1,102 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { recordDailySnapshot, syncHoldings, writeSyncLog } from '@/lib/broker/sync-engine'
+import {
+  recordDailySnapshot,
+  sanitizeError,
+  syncHoldings,
+  writeSyncLog,
+} from '@/lib/broker/sync-engine'
+import { collectOrders } from '@/lib/broker/collect-orders'
+import { collectPrices } from '@/lib/market/collect-prices'
+import { buildDecisions } from '@/lib/decisions/build-decisions'
+import { checkCronSecret } from '@/lib/cron-secret'
+import { acquireJobLock, releaseJobLock } from '@/lib/job-lock'
 import { kstDateKey } from '@/lib/kst-date'
 
-// GET /api/cron — 서버 cron이 호출하는 EOD 동기화 + 일별·주간 스냅샷
+const STEPS = ['DAILY', 'ORDERS', 'PRICES', 'DECISIONS'] as const
+
+type StepResult = { ok: boolean; skipped?: boolean; error?: string; [key: string]: unknown }
+
+// GET /api/cron — 서버 cron이 호출하는 EOD 동기화 + 일별·주간 스냅샷 + 체결·종가·판단 수집
 // 서버 crontab은 UTC: 07:30, 07:40, 07:50 (한국 16:30, 16:40, 16:50)에 호출한다.
-// 오늘(한국 날짜) 이미 성공했으면 건너뛴다. 요청 헤더 x-cron-secret = CRON_SECRET 필요.
+// 단계별로 오늘(한국 날짜) 성공 기록이 없는 것만 실행한다. 요청 헤더 x-cron-secret = CRON_SECRET 필요.
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET
-  if (!secret) {
-    return NextResponse.json({ ok: false, error: 'CRON_SECRET 미설정' }, { status: 500 })
-  }
-  if (request.headers.get('x-cron-secret') !== secret) {
-    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
-  }
+  const denied = checkCronSecret(request)
+  if (denied) return denied
 
+  if (!acquireJobLock()) {
+    return NextResponse.json({ ok: false, error: '이미 실행 중' }, { status: 409 })
+  }
   try {
-    const done = await prisma.syncLog.findFirst({
-      where: { dateKey: kstDateKey(), source: 'DAILY', ok: true },
-    })
-    if (done) return NextResponse.json({ ok: true, skipped: true })
-
-    const result = await syncHoldings('CRON')
-    await recordDailySnapshot(result.usdRate)
-    await writeSyncLog('CRON', 'DAILY')
-    return NextResponse.json({ ok: true, ...result })
-  } catch (e: any) {
-    console.error('[cron] 실패:', e.message)
-    await writeSyncLog('CRON', 'DAILY', e)
-    return NextResponse.json({ ok: false, error: e.message }, { status: 500 })
+    return await runCron()
+  } finally {
+    releaseJobLock()
   }
+}
+
+async function runCron() {
+  let done: Set<string>
+  try {
+    const logs = await prisma.syncLog.findMany({
+      where: { dateKey: kstDateKey(), ok: true, source: { in: [...STEPS] } },
+      select: { source: true },
+    })
+    done = new Set(logs.map(log => log.source))
+  } catch (e) {
+    console.error('[cron] SyncLog 조회 실패:', sanitizeError(e))
+    return NextResponse.json({ ok: false, error: sanitizeError(e) }, { status: 500 })
+  }
+  if (STEPS.every(step => done.has(step))) return NextResponse.json({ ok: true, skipped: true })
+
+  const steps: Record<string, StepResult> = {}
+  let synced = {}
+
+  if (done.has('DAILY')) {
+    steps.DAILY = { ok: true, skipped: true }
+  } else {
+    try {
+      const result = await syncHoldings('CRON')
+      await recordDailySnapshot(result.usdRate)
+      await writeSyncLog('CRON', 'DAILY')
+      synced = result
+      steps.DAILY = { ok: true }
+    } catch (e) {
+      console.error('[cron] DAILY 실패:', sanitizeError(e))
+      await writeSyncLog('CRON', 'DAILY', e)
+      return NextResponse.json({ ok: false, error: sanitizeError(e) }, { status: 500 })
+    }
+  }
+
+  async function runStep(step: (typeof STEPS)[number], run: () => Promise<object>) {
+    if (done.has(step)) {
+      steps[step] = { ok: true, skipped: true }
+      return
+    }
+    try {
+      const result = await run()
+      await writeSyncLog('CRON', step)
+      steps[step] = { ok: true, ...result }
+    } catch (e) {
+      console.error(`[cron] ${step} 실패:`, sanitizeError(e))
+      await writeSyncLog('CRON', step, e)
+      steps[step] = { ok: false, error: sanitizeError(e) }
+    }
+  }
+
+  // ORDERS를 건너뛴 호출에서는 비어 있다. 응답에는 넣지 않는다.
+  let names: Map<string, string> | undefined
+  await runStep('ORDERS', async () => {
+    const { names: orderNames, ...result } = await collectOrders({ full: false })
+    names = orderNames
+    return result
+  })
+  await runStep('PRICES', () => collectPrices({ full: false }))
+  if (steps.ORDERS.ok && steps.PRICES.ok) {
+    await runStep('DECISIONS', () => buildDecisions(names))
+  } else {
+    steps.DECISIONS = { ok: false, skipped: true }
+  }
+
+  const ok = Object.values(steps).every(step => step.ok)
+  return NextResponse.json({ ok, ...synced, steps }, { status: ok ? 200 : 500 })
 }
