@@ -39,6 +39,8 @@ export interface TodayDay {
 export interface TodayAccount {
   key: AccountKey
   label: string
+  /** 기록 중에 USD 종목이 한 번이라도 있었는지 */
+  hasUsd: boolean
   dates: string[]
   days: TodayDay[]
   /** 마지막 기록의 종목. 그날 변화의 절댓값이 큰 순서 */
@@ -291,6 +293,8 @@ export async function getTodayView(): Promise<TodayAccount[]> {
       .sort(([, a], [, b]) => Math.abs(b.change) - Math.abs(a.change) || b.value! - a.value!)
       .map(([ticker]) => ({ ticker, name: nameOf(ticker) }))
 
-    return [{ key, label, dates: snaps.slice(start).map(s => s.key), days, order }]
+    const hasUsd = positions.some(list => list.some(p => p.currency === 'USD'))
+
+    return [{ key, label, hasUsd, dates: snaps.slice(start).map(s => s.key), days, order }]
   })
 }

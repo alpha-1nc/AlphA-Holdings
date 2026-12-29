@@ -150,6 +150,7 @@ export function TodayScreen({
     day.change === null
       ? ''
       : `${when} ${signedWon(day.change)}원${day.ratio === null ? '' : ` (${percent(day.ratio * 100)})`}`
+  const hasNotes = Math.round(day.bought) > 0 || Math.round(day.sold) > 0 || day.methodChanged || day.connected.length > 0
   const parts = [
     { label: '주가', value: day.price },
     { label: '환율', value: day.fx },
@@ -176,9 +177,9 @@ export function TodayScreen({
       />
       <AccountSwitch accounts={accounts} value={account.key} onChange={select} />
 
-      {!onlyOne && (
+      {!onlyOne && account.hasUsd && (
         <>
-          <div className={styles.lab}>{when} 왜 움직였나</div>
+          <div className={styles.lab}>{when} 변화 내역</div>
           <div className={styles.why}>
             {parts.map(part => (
               <div key={part.label}>
@@ -191,15 +192,19 @@ export function TodayScreen({
           </div>
         </>
       )}
-      {Math.round(day.bought) > 0 && <div className={styles.skip}>산 금액 약 {about(day.bought)}원 제외</div>}
-      {Math.round(day.sold) > 0 && <div className={styles.skip}>판 금액 약 {about(day.sold)}원 제외</div>}
-      {day.methodChanged && <div className={styles.skip}>기록 방식이 바뀌어 비교하지 않았습니다</div>}
-      {day.connected.map(label => (
-        <div key={label} className={styles.skip}>
-          {label}
-          {label === '연금' ? '을' : '를'} 새로 연결해 비교에서 뺐습니다
+      {hasNotes && (
+        <div className={styles.notes}>
+          {Math.round(day.bought) > 0 && <div className={styles.skip}>산 금액 약 {about(day.bought)}원 제외</div>}
+          {Math.round(day.sold) > 0 && <div className={styles.skip}>판 금액 약 {about(day.sold)}원 제외</div>}
+          {day.methodChanged && <div className={styles.skip}>기록 방식이 바뀌어 비교하지 않았습니다</div>}
+          {day.connected.map(label => (
+            <div key={label} className={styles.skip}>
+              {label}
+              {label === '연금' ? '을' : '를'} 새로 연결해 비교에서 뺐습니다
+            </div>
+          ))}
         </div>
-      ))}
+      )}
 
       <div className={styles.holdings}>
         {(all ? order : order.slice(0, SHOWN)).map(({ ticker, name }) => {
