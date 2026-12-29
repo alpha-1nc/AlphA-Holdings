@@ -118,7 +118,7 @@ export function standings(all: PlayerSeries[]) {
   }
 }
 
-async function loadLabels(): Promise<(ticker: string) => string> {
+export async function loadLabels(): Promise<(ticker: string) => string> {
   const nameOf = await loadNames()
   return ticker => (ticker === 'SPY' ? 'S&P500 ETF' : ticker === 'CASH' ? '현금' : nameOf(ticker))
 }

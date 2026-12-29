@@ -219,6 +219,21 @@
 .saveState { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-bottom: 4px; font-size: 13px; color: var(--mu); }
 .v2 .saveState button { min-height: 44px; padding: 0 4px; font-weight: 700; color: var(--ink); }
 
+/* 오늘 */
+.acc { margin: 14px 0 26px; }
+.since { margin-left: 8px; font-family: "Pretendard Variable", Pretendard, sans-serif; font-size: 12px; font-weight: 400; color: var(--mu); }
+.why { display: grid; grid-template-columns: 1fr 1fr; margin: 10px 0; }
+.why > div { padding: 13px 16px; background: var(--sf); font-size: 14px; color: var(--mu); }
+.why > div:first-child { border-radius: 14px 0 0 14px; clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 0 100%); }
+.why > div:last-child { border-radius: 0 14px 14px 0; clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%); margin-left: -12px; padding-left: 28px; }
+.why b { display: block; font-size: 19px; }
+.skip { font-size: 12px; color: var(--mu); }
+.holdings { margin: 22px 0; }
+.it small { display: block; font-size: 13px; color: var(--mu); }
+.v2 .more { width: 100%; min-height: 48px; font-size: 14px; color: var(--mu); border-top: 1px solid var(--ln); }
+.v2 .go { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 18px; border-radius: 16px; text-decoration: none; transition: transform .18s; }
+.goEnd { flex: none; margin-left: auto; color: var(--mu); }
+
 @media (prefers-reduced-motion: reduce) {
   .v2, .v2 *, .v2 *::before, .v2 *::after { animation: none !important; transition: none !important; }
 }
