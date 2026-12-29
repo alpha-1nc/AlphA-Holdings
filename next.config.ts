@@ -30,13 +30,15 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  ...(serverActionAllowedOrigins && {
-    experimental: {
+  experimental: {
+    // 미리 받거나 다녀온 화면을 5분 동안 다시 쓴다.
+    staleTimes: { dynamic: 300, static: 300 },
+    ...(serverActionAllowedOrigins && {
       serverActions: {
         allowedOrigins: serverActionAllowedOrigins,
       },
-    },
-  }),
+    }),
+  },
   turbopack: {},
   async headers() {
     return [

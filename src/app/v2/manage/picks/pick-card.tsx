@@ -89,7 +89,10 @@ export function PickCard({ card, onRemove }: { card: AiCard; onRemove: () => voi
   }
 
   return (
-    <section className={`${styles.card} ${styles.sf}`}>
+    <section
+      className={`${styles.card} ${styles.sf}`}
+      data-unsaved={draft !== null || manual?.trim() ? '' : undefined}
+    >
       <h2>
         <span className={styles.who}>
           {name}

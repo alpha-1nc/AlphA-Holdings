@@ -2,8 +2,8 @@ import type { Prisma } from '@/generated/prisma'
 
 /** 이름이 정해진 선수. AI 선수의 이름은 DB의 displayName을 쓴다. */
 export const PLAYERS = {
-  BOSS: 'boss',
-  BOSS_FROZEN: '가만히 있던 boss',
+  BOSS: 'AlphA Holdings',
+  BOSS_FROZEN: '가만히 둔 Holdings',
   SP500: 'S&P500',
   CANDIDATES: '후보 선수',
 } as const

@@ -17,7 +17,7 @@ const MESSAGES: Partial<Record<PushState, string>> = {
 
 const NOTICES: [NotificationKind, string, string][] = [
   ['review', 'AI 종목 점검', '점검할 선수가 남으면, 그 뒤 월요일마다'],
-  ['rank', '순위 변동', '월요일에 boss 순위가 바뀌면'],
+  ['rank', '순위 변동', '월요일에 내 순위가 바뀌면'],
   ['failure', '기록 실패', '16:50에도 오늘 기록이 저장되지 않으면'],
   ['expiry', '증권사 키 만료', '만료 30일 전과 7일 전'],
 ]
@@ -183,6 +183,8 @@ export function Alerts() {
     }, '보내지 못했습니다')
 
   const on = state === 'on'
+  // 알림 받기가 꺼져 있으면 저장된 값과 상관없이 아래 스위치도 꺼진 모양이다.
+  const shownOn = switching ?? on
 
   return (
     <div className={styles.pg}>
@@ -190,7 +192,7 @@ export function Alerts() {
       <section className={`${styles.card} ${styles.sf} ${styles.ma}`}>
         <Switch
           name={<b>알림 받기</b>}
-          checked={switching ?? on}
+          checked={shownOn}
           disabled={busy || (state !== 'on' && state !== 'off')}
           onChange={toggle}
         />
@@ -204,7 +206,7 @@ export function Alerts() {
             key={kind}
             name={name}
             when={when}
-            checked={kinds.values[kind]}
+            checked={shownOn && kinds.values[kind]}
             disabled={!on || !kinds.loaded}
             dim={!on}
             onChange={next => void kinds.change(kind, next)}

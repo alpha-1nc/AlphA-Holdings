@@ -219,6 +219,7 @@
 .row { border-top: 1px solid var(--ln); }
 .rowb { width: 100%; display: grid; grid-template-columns: 26px 1fr auto 72px; align-items: center; min-height: 54px; transition: transform .18s; }
 .rowv { text-align: right; }
+.unit { display: inline-block; }
 .rowName { overflow-wrap: anywhere; line-height: 1.35; padding: 6px 6px 6px 0; }
 .v2 .rowv { display: block; }
 .mv { font-size: 12px; color: var(--mu); padding-right: 6px; }

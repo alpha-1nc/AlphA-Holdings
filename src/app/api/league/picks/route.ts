@@ -3,6 +3,7 @@ import { checkCronSecret } from '@/lib/cron-secret'
 import { sanitizeError } from '@/lib/broker/sync-engine'
 import { isAiKind, type PlayerKind } from '@/lib/league/players'
 import { savePicks } from '@/lib/league/save-picks'
+import { clearViewCache } from '@/lib/view-cache'
 
 // POST /api/league/picks — AI 선수의 종목 구성을 등록한다. 본문 { player, text, dryRun }
 // 요청 헤더 x-cron-secret = CRON_SECRET 필요.
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await savePicks({ player: player as PlayerKind, text, dryRun })
+    if (result.ok && !dryRun) clearViewCache()
     return NextResponse.json(result, { status: result.ok ? 200 : 400 })
   } catch (e) {
     console.error('[league] 종목 등록 실패:', sanitizeError(e))

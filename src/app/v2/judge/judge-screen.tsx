@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { points } from '../format'
@@ -44,6 +45,7 @@ function KindSwitch({ value, onChange }: { value: KindKey; onChange: (key: KindK
 
 export function JudgeScreen({ summary }: { summary: Summary }) {
   const params = useSearchParams()
+  const router = useRouter()
   const asked = params.get('year')
   const year = asked && summary.years.includes(asked) ? asked : summary.years[0]
   const kind = toKind(params.get('kind'))
@@ -79,28 +81,36 @@ export function JudgeScreen({ summary }: { summary: Summary }) {
         <p className={styles.hint}>{KINDS.find(k => k.key === kind)!.empty}</p>
       ) : (
         <>
-          {stocks.map(s => (
-            <Link key={s.ticker} href={`/v2/judge/${encodeURIComponent(s.ticker)}${query}`} className={styles.jr}>
-              <span>
-                {s.name}
-                {s.average !== null && (
-                  <small>
-                    {s.count}번 중 {s.wins}번
-                  </small>
+          {stocks.map(s => {
+            const href = `/v2/judge/${encodeURIComponent(s.ticker)}${query}`
+            return (
+              <Link
+                key={s.ticker}
+                href={href}
+                className={styles.jr}
+                onPointerDown={() => router.prefetch(href, { kind: PrefetchKind.FULL })}
+              >
+                <span>
+                  {s.name}
+                  {s.average !== null && (
+                    <small>
+                      {s.count}번 중 {s.wins}번
+                    </small>
+                  )}
+                </span>
+                {s.average === null ? (
+                  <b className={styles.mu}>시세 없음</b>
+                ) : (
+                  <b className={`${styles.n} ${s.average > 0 ? styles.up : s.average < 0 ? styles.dn : styles.mu}`}>
+                    {points(s.average)}
+                  </b>
                 )}
-              </span>
-              {s.average === null ? (
-                <b className={styles.mu}>시세 없음</b>
-              ) : (
-                <b className={`${styles.n} ${s.average > 0 ? styles.up : s.average < 0 ? styles.dn : styles.mu}`}>
-                  {points(s.average)}
-                </b>
-              )}
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <path d="M9 5l7 7-7 7" />
-              </svg>
-            </Link>
-          ))}
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            )
+          })}
           <p className={`${styles.hint} ${styles.foot}`}>
             오른쪽 숫자는 판단 한 번이 S&amp;P500보다 평균 얼마나 나았는지입니다.
           </p>

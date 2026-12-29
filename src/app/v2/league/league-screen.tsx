@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 
 import type { Board, LeagueView, ViewPlayer } from '@/lib/league/view'
 
@@ -57,6 +57,8 @@ function Standings({ board }: { board: Board }) {
 
   let caption = ''
   let spoken = ''
+  /** 훑을 때의 선수별 "이름 수익률". 줄은 선수 사이에서 바뀐다. */
+  let parts: string[] = []
   const rival = boss?.rank === 1 ? players.find(p => p !== boss) : players[0]
   if (boss && rival) {
     const gap = Math.abs(value(boss, last)! - value(rival, last)!).toFixed(1)
@@ -66,12 +68,11 @@ function Standings({ board }: { board: Board }) {
     const best = players
       .filter(p => p !== boss && p.series[scrub] !== null)
       .sort((a, b) => b.series[scrub]! - a.series[scrub]!)[0]
-    caption = [boss, best]
-      .flatMap(p => {
-        const v = p ? value(p, scrub) : null
-        return p && v !== null ? [`${p.name} ${percent(v)}`] : []
-      })
-      .join(' · ')
+    parts = [boss, best].flatMap(p => {
+      const v = p ? value(p, scrub) : null
+      return p && v !== null ? [`${p.name} ${percent(v)}`] : []
+    })
+    caption = parts.join(' · ')
     spoken = [koDate(dates[scrub]), caption].filter(Boolean).join(' · ')
   }
 
@@ -83,7 +84,19 @@ function Standings({ board }: { board: Board }) {
           <span className={boss.rank === 1 ? styles.g : undefined}>{boss.rank}</span>위
         </div>
       )}
-      <div className={styles.mu}>{caption || '\u00a0'}</div>
+      <div className={styles.mu}>
+        {parts.length > 0
+          ? parts.map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' '}
+                <span className={styles.unit}>
+                  {part}
+                  {i < parts.length - 1 && ' ·'}
+                </span>
+              </Fragment>
+            ))
+          : caption || '\u00a0'}
+      </div>
       <LeagueChart dates={dates} players={players} scrub={scrub} onScrub={setScrub} label={spoken || caption} />
       {players.map(player => (
         <Row key={player.kind} player={player} value={value(player, last)!} />

@@ -21,6 +21,11 @@ const TABS = [
   { href: '/v2/judge', label: '판단', d: 'M5 12.5l4.5 4.5L19 7' },
 ]
 
+/** 이보다 오래 가려졌다가 돌아오면 새 내용을 불러온다. */
+const RELOAD_AFTER_MS = 10 * 60 * 1000
+/** 커서가 있으면 새로 불러오지 않는 입력 칸 */
+const TEXT_FIELD = 'textarea, input:not([type="checkbox"]):not([type="radio"])'
+
 const SUN_PATHS = [
   'M12.4058 17.7625C15.1672 17.7625 17.4058 15.5239 17.4058 12.7625C17.4058 10.0011 15.1672 7.76251 12.4058 7.76251C9.64434 7.76251 7.40576 10.0011 7.40576 12.7625C7.40576 15.5239 9.64434 17.7625 12.4058 17.7625Z',
   'M12.4058 1.76251V3.76251',
@@ -86,6 +91,21 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void registerAndSync()
   }, [])
+  useEffect(() => {
+    let hiddenAt: number | null = null
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      const long = hiddenAt !== null && Date.now() - hiddenAt > RELOAD_AFTER_MS
+      hiddenAt = null
+      if (!long || document.activeElement?.matches(TEXT_FIELD) || document.querySelector('[data-unsaved]')) return
+      router.refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [router])
   const entry = useRef(pathname)
   const movedInApp = useRef(false)
 
@@ -205,6 +225,7 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
               <Haptic key={tab.href} onPress={() => openTab(tab.href)}>
                 <Link
                   href={tab.href}
+                  prefetch
                   aria-label={tab.label}
                   aria-current={tabPath === tab.href ? 'page' : undefined}
                   onNavigate={e => {

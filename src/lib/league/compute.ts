@@ -191,7 +191,7 @@ function bossWeights(snapshot: Snapshot, quotes: Quotes, warnings: Set<string>):
 
     const market: Market | null = p.currency === 'USD' ? 'US' : p.currency === 'KRW' ? 'KR' : null
     if (!market || !quotes.hasAnyPrice(p.ticker)) {
-      warnings.add(`BOSS 비중에서 제외(종가 없음): ${p.ticker}`)
+      warnings.add(`AlphA Holdings 비중에서 제외(종가 없음): ${p.ticker}`)
       continue
     }
     if (!(p.marketValueKrw > 0)) throw new Error(`평가금이 0 이하이거나 없음: ${p.ticker}, ${dayKey(snapshot.date)}`)
@@ -199,7 +199,7 @@ function bossWeights(snapshot: Snapshot, quotes: Quotes, warnings: Set<string>):
   }
 
   const total = [...values.values()].reduce((sum, v) => sum + v.value, 0)
-  if (!(total > 0)) throw new Error(`BOSS 비중을 만들 종목이 없음: ${dayKey(snapshot.date)}`)
+  if (!(total > 0)) throw new Error(`AlphA Holdings 비중을 만들 종목이 없음: ${dayKey(snapshot.date)}`)
   return [...values].map(([ticker, v]) => ({ ticker, market: v.market, weight: v.value / total }))
 }
 

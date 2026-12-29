@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import type { AccountType } from '@/generated/prisma'
+import { clearViewCache } from '@/lib/view-cache'
 
 export async function GET() {
   const profileId = process.env.SYNC_PROFILE_ID!
@@ -103,6 +104,7 @@ export async function POST(req: Request) {
       syncedAt: new Date(),
     },
   })
+  clearViewCache()
 
   return NextResponse.json({ ok: true })
 }
@@ -125,6 +127,7 @@ export async function DELETE(req: Request) {
   }
 
   await prisma.holding.delete({ where: { id } })
+  clearViewCache()
 
   return NextResponse.json({ ok: true })
 }

@@ -93,7 +93,7 @@ export function AdminDrawer({ open, onNavigate }: { open: boolean; onNavigate: (
       )}
       {MANAGE_PAGES.map(page => (
         <div key={page.href} className={styles.q}>
-          <Link href={page.href} className={styles.qh} onClick={onNavigate}>
+          <Link href={page.href} prefetch={open} className={styles.qh} onClick={onNavigate}>
             {page.title}
             <small>
               {page.deviceStatus

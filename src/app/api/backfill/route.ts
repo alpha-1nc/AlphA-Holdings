@@ -9,6 +9,7 @@ import { updateDecisions } from '@/lib/decisions/update-decisions'
 import { checkCronSecret } from '@/lib/cron-secret'
 import { acquireJobLock, releaseJobLock } from '@/lib/job-lock'
 import { kstDateKey } from '@/lib/kst-date'
+import { clearViewCache } from '@/lib/view-cache'
 
 const PROFILE_ID = process.env.SYNC_PROFILE_ID!
 
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
     console.error('[backfill] 실패:', sanitizeError(e))
     return NextResponse.json({ ok: false, error: sanitizeError(e) }, { status: 500 })
   } finally {
+    clearViewCache()
     releaseJobLock()
   }
 }

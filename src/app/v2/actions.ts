@@ -12,12 +12,23 @@ import { addAiPlayer, PlayerError, removeAiPlayer, renameAiPlayer, restoreAiPlay
 import { isAiKind } from '@/lib/league/players'
 import { savePicks, type Pick, type PickPlayer } from '@/lib/league/save-picks'
 import { isDayFinished, marketDay, normalizeTicker, type Market } from '@/lib/market/market-date'
+import { clearViewCache } from '@/lib/view-cache'
 
 type Result = { ok: true } | { ok: false; error: string }
 
 const UNDO_LIMIT_MS = 10 * 60 * 1000
 
+/** AI 선수나 후보가 바뀐 뒤 */
+function revalidateViews(managePath: string) {
+  clearViewCache()
+  revalidatePath('/v2/today')
+  revalidatePath('/v2/league')
+  revalidatePath(managePath)
+}
+
 function revalidateCandidates() {
+  clearViewCache()
+  revalidatePath('/v2/today')
   revalidatePath('/v2/league')
   revalidatePath('/v2/manage/candidates')
   revalidatePath('/watchlist')
@@ -44,8 +55,7 @@ export async function submitPicks(
   try {
     const result = await savePicks({ player, text, dryRun })
     if (result.ok && !dryRun) {
-      revalidatePath('/v2/league')
-      revalidatePath('/v2/manage/picks')
+      revalidateViews('/v2/manage/picks')
     }
     return result
   } catch (error) {
@@ -63,8 +73,7 @@ async function changePlayer(run: () => Promise<void>, ...args: unknown[]): Promi
     console.error('[v2] AI 선수 변경 실패:', sanitizeError(error))
     return { ok: false, error: `저장하지 못했습니다: ${sanitizeError(error)}` }
   }
-  revalidatePath('/v2/league')
-  revalidatePath('/v2/manage/picks')
+  revalidateViews('/v2/manage/picks')
   return { ok: true }
 }
 
@@ -175,6 +184,8 @@ export async function saveReason(id: string, text: string): Promise<Result> {
   if (typeof id !== 'string' || typeof text !== 'string') return { ok: false, error: '입력이 올바르지 않습니다.' }
   try {
     await prisma.decision.update({ where: { id }, data: { reason: text.slice(0, 200).trim() || null } })
+    // 다시 들어왔을 때 새 이유가 보이게 한다. 입력 칸은 자기 상태를 유지한다.
+    revalidatePath('/v2/judge/[ticker]', 'page')
     return { ok: true }
   } catch (error) {
     console.error('[v2] 이유 저장 실패:', sanitizeError(error))

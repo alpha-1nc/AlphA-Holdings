@@ -14,6 +14,8 @@ import { checkCronSecret } from '@/lib/cron-secret'
 import { acquireJobLock, releaseJobLock } from '@/lib/job-lock'
 import { kstDateKey } from '@/lib/kst-date'
 import { runNotifications } from '@/lib/push/notify'
+import { clearViewCache } from '@/lib/view-cache'
+import { warmViews } from '@/app/v2/views'
 
 const STEPS = ['DAILY', 'ORDERS', 'PRICES', 'DECISIONS', 'LEAGUE'] as const
 
@@ -33,6 +35,9 @@ export async function GET(request: Request) {
   try {
     return await runCron()
   } finally {
+    // 일부만 성공했어도 비운다. 미리 계산은 기다리지 않는다.
+    clearViewCache()
+    void warmViews()
     // 건너뛰거나 일찍 끝나도 확인한다. 알림의 실패는 응답에 영향을 주지 않는다.
     await runNotifications(startedAt)
     releaseJobLock()

@@ -4,6 +4,15 @@ import { prisma } from "@/lib/prisma";
 import { getProfileLabel } from "@/lib/profile";
 import type { WorkspaceProfile } from "@/lib/profile";
 import { revalidatePath } from "next/cache";
+import { clearViewCache } from "@/lib/view-cache";
+
+function revalidateWatchlist() {
+  clearViewCache();
+  revalidatePath("/watchlist");
+  revalidatePath("/v2/today");
+  revalidatePath("/v2/league");
+  revalidatePath("/v2/manage/candidates");
+}
 
 export async function getWatchlistItems(profileId: WorkspaceProfile) {
   const label = getProfileLabel(profileId);
@@ -42,7 +51,7 @@ export async function addWatchlistItem(
     create: { profileId: label, ticker, ...payload, logoUrl: null },
     update: { ...payload, ...revived, logoUrl: null, updatedAt: new Date() },
   });
-  revalidatePath("/watchlist");
+  revalidateWatchlist();
 }
 
 export async function updateWatchlistItem(
@@ -89,10 +98,10 @@ export async function updateWatchlistItem(
     await prisma.watchlistItem.update({ where: { id }, data: payload });
   }
 
-  revalidatePath("/watchlist");
+  revalidateWatchlist();
 }
 
 export async function deleteWatchlistItem(id: string) {
   await prisma.watchlistItem.update({ where: { id }, data: { removedAt: new Date() } });
-  revalidatePath("/watchlist");
+  revalidateWatchlist();
 }

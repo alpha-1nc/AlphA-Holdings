@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { clearViewCache } from "@/lib/view-cache";
 import { syncHoldingsSafe } from "@/lib/broker/sync-holdings-safe";
 import { getTossExchangeRate } from "@/lib/broker/toss-client";
 import { kstDayStart } from "@/lib/kst-date";
@@ -349,6 +350,8 @@ export async function createOrUpdateJournal(
   }
 
   const { frozen, snapshotId, syncWarning } = await resolveFrozenSnapshotForSave();
+  // 저장 전에 보유 종목을 동기화한다.
+  clearViewCache();
 
   const payload = {
     type: "JOURNAL" as const,
@@ -389,6 +392,7 @@ export async function createOrUpdateJournal(
   revalidatePath("/journal");
   revalidatePath("/journal/new");
   revalidatePath(`/journal/${id}`);
+  revalidatePath("/v2/today");
 
   return syncWarning ? { ok: true, id, syncWarning } : { ok: true, id };
 }
