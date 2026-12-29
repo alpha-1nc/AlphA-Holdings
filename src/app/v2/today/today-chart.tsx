@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { DateTag } from '../date-tag'
+import { koDateDay } from '../format'
 import styles from '../v2.module.css'
 
 const HEIGHT = 132
@@ -12,13 +14,14 @@ const SIDE = 6
 
 interface Props {
   values: number[]
+  dates: string[]
   scrub: number | null
   onScrub: (index: number | null) => void
   label: string
 }
 
 /** 조작은 리그 그래프(LeagueChart)와 같다. */
-export function TodayChart({ values, scrub, onScrub, label }: Props) {
+export function TodayChart({ values, dates, scrub, onScrub, label }: Props) {
   const ref = useRef<SVGSVGElement>(null)
   const [width, setWidth] = useState(0)
   const last = values.length - 1
@@ -73,7 +76,12 @@ export function TodayChart({ values, scrub, onScrub, label }: Props) {
     >
       {width > 0 && (
         <>
-          {scrub !== null && <line x1={x(scrub)} x2={x(scrub)} y1={4} y2={HEIGHT - 4} stroke="var(--ln)" />}
+          {scrub !== null && (
+            <>
+              <line x1={x(scrub)} x2={x(scrub)} y1={4} y2={HEIGHT - 4} stroke="var(--dim)" />
+              <DateTag x={x(scrub)} width={width} text={koDateDay(dates[scrub])} />
+            </>
+          )}
           <polyline
             fill="none"
             stroke="var(--ink)"

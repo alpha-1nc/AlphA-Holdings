@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { points } from '../format'
+import { Haptic } from '../haptic'
 import styles from '../v2.module.css'
 import { KINDS, toKind, type KindKey } from './kinds'
 import type { Summary } from './summary'
@@ -16,7 +17,7 @@ function KindSwitch({ value, onChange }: { value: KindKey; onChange: (key: KindK
   useLayoutEffect(() => {
     const el = box.current!
     const measure = () => {
-      const pressed = el.querySelector<HTMLElement>('[aria-pressed="true"]')!
+      const pressed = el.querySelector<HTMLElement>('[aria-pressed="true"]')!.parentElement!
       setMark({ width: pressed.offsetWidth, left: pressed.offsetLeft })
     }
     measure()
@@ -31,9 +32,11 @@ function KindSwitch({ value, onChange }: { value: KindKey; onChange: (key: KindK
     <div ref={box} className={`${styles.seg} ${styles.sf}`}>
       {mark && <i style={{ width: mark.width, transform: `translateX(${mark.left}px)` }} />}
       {KINDS.map(k => (
-        <button key={k.key} type="button" aria-pressed={k.key === value} onClick={() => onChange(k.key)}>
-          {k.label}
-        </button>
+        <Haptic key={k.key} className={styles.segItem} onPress={() => onChange(k.key)}>
+          <button type="button" aria-pressed={k.key === value} onClick={() => onChange(k.key)}>
+            {k.label}
+          </button>
+        </Haptic>
       ))}
     </div>
   )

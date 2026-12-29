@@ -4,6 +4,16 @@ export function koDate(key: string): string {
   return `${month}월 ${day}일`
 }
 
+const seoulYear = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric' })
+
+/** "2027-01-06" → "1월 6일 (수)", 올해가 아니면 앞에 "2027년 " */
+export function koDateDay(key: string): string {
+  const year = Number(key.slice(0, 4))
+  const weekday = '일월화수목금토'[new Date(`${key}T00:00:00Z`).getUTCDay()]
+  const text = `${koDate(key)} (${weekday})`
+  return year === Number(seoulYear.format(new Date())) ? text : `${year}년 ${text}`
+}
+
 const signed = (value: number) => {
   const rounded = Math.round(value * 10) / 10
   return `${rounded < 0 ? '−' : '+'}${Math.abs(rounded).toFixed(1)}`

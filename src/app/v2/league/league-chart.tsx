@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { ViewPlayer } from '@/lib/league/view'
 
+import { DateTag } from '../date-tag'
+import { koDateDay } from '../format'
 import styles from '../v2.module.css'
 
 const HEIGHT = 132
@@ -83,7 +85,12 @@ export function LeagueChart({ dates, players, scrub, onScrub, label }: Props) {
       {width > 0 && (
         <>
           <line x1={0} x2={width} y1={y(100)} y2={y(100)} stroke="var(--ln)" />
-          {scrub !== null && <line x1={x(scrub)} x2={x(scrub)} y1={0} y2={HEIGHT} stroke="var(--dim)" />}
+          {scrub !== null && (
+            <>
+              <line x1={x(scrub)} x2={x(scrub)} y1={0} y2={HEIGHT} stroke="var(--dim)" />
+              <DateTag x={x(scrub)} width={width} text={koDateDay(dates[scrub])} />
+            </>
+          )}
           {drawn.map(player => {
             const color = isLeader(player) ? 'var(--gold)' : isBoss(player) ? 'var(--ink)' : 'var(--dim)'
             const dot = player.series[at]

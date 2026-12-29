@@ -5,6 +5,7 @@ import { quarterOf } from '@/lib/league/players'
 import { playersNeedingReview } from '@/lib/league/review'
 import { getLeagueView } from '@/lib/league/view'
 import { prisma } from '@/lib/prisma'
+import type { NotificationKind } from './kinds'
 import { getVapid, sendPush, type PushPayload } from './send'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -130,6 +131,17 @@ async function deliver({ key, ...notice }: Notice) {
   if (results.some(r => r.ok)) await prisma.notificationLog.create({ data: { key } })
 }
 
+/** 끈 종류. 설정을 읽지 못하면 모두 켜진 것으로 본다. */
+async function disabledKinds() {
+  try {
+    const rows = await prisma.notificationSetting.findMany({ where: { enabled: false }, select: { kind: true } })
+    return new Set(rows.map(row => row.kind))
+  } catch (error) {
+    console.error('[push] 알림 설정 확인 실패:', error instanceof Error ? error.name : 'unknown')
+    return new Set<string>()
+  }
+}
+
 /** 매일 작업의 끝에서 부른다. 예외를 던지지 않는다. */
 export async function runNotifications(now: Date) {
   // 오류 내용에는 endpoint나 키가 섞일 수 있어 이름만 남긴다.
@@ -146,8 +158,15 @@ export async function runNotifications(now: Date) {
     monday: kstDayStart(now).getUTCDay() === 1,
     time: kstTime.format(now),
   }
-  const checks = { 종목점검: reviewNotices, 순위: rankNotices, 기록실패: failureNotices, 키만료: expiryNotices }
-  for (const [label, check] of Object.entries(checks)) {
+  const checks: [NotificationKind, string, (context: Context) => Promise<Notice[]>][] = [
+    ['review', '종목점검', reviewNotices],
+    ['rank', '순위', rankNotices],
+    ['failure', '기록실패', failureNotices],
+    ['expiry', '키만료', expiryNotices],
+  ]
+  const off = await disabledKinds()
+  for (const [kind, label, check] of checks) {
+    if (off.has(kind)) continue
     try {
       for (const notice of await check(context)) await deliver(notice)
     } catch (error) {

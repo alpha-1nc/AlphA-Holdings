@@ -3,11 +3,12 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from 'react'
 
 import { MenuToggleIcon } from '@/components/layout/menu-toggle-icon'
 
 import { AdminDrawer, MANAGE_PAGES } from './admin-drawer'
+import { Haptic } from './haptic'
 import { registerAndSync } from './push-client'
 import { THEME_KEY } from './theme'
 import { TitleContext } from './title-context'
@@ -73,6 +74,15 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
   const isSub = manage !== undefined || isStock
   const [pageTitle, setPageTitle] = useState('')
   useFixedPage()
+  // 화면이 다 열리기 전에도 누른 메뉴를 보여 준다. 이동이 끝나거나 취소되면 실제 주소를 따른다.
+  const [tabPath, setTabPath] = useOptimistic(pathname)
+  const [, startMove] = useTransition()
+  const tabIndex = TABS.findIndex(tab => tab.href === tabPath)
+  const openTab = (href: string) =>
+    startMove(() => {
+      setTabPath(href)
+      router.push(href)
+    })
   useEffect(() => {
     void registerAndSync()
   }, [])
@@ -168,14 +178,16 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
               </div>
             </>
           )}
-          <button type="button" className={styles.ib} aria-label="화면 밝기 전환" onClick={toggleTheme}>
-            <svg viewBox="0 0 25 25" width="28" height="28" className={styles.themeIcon} aria-hidden>
-              {SUN_PATHS.map(d => (
-                <path key={d} className={styles.sun} pathLength={1} d={d} />
-              ))}
-              <path className={styles.moon} pathLength={1} d={MOON_PATH} />
-            </svg>
-          </button>
+          <Haptic className={styles.ibHap} onPress={toggleTheme}>
+            <button type="button" className={styles.ib} aria-label="화면 밝기 전환" onClick={toggleTheme}>
+              <svg viewBox="0 0 25 25" width="28" height="28" className={styles.themeIcon} aria-hidden>
+                {SUN_PATHS.map(d => (
+                  <path key={d} className={styles.sun} pathLength={1} d={d} />
+                ))}
+                <path className={styles.moon} pathLength={1} d={MOON_PATH} />
+              </svg>
+            </button>
+          </Haptic>
         </header>
         <button type="button" className={styles.ov} aria-label="메뉴 닫기" tabIndex={-1} onClick={close} />
         <AdminDrawer open={open} onNavigate={() => setOpen(false)} />
@@ -186,20 +198,28 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
         </main>
         {!isSub && (
           <nav className={styles.dock} aria-label="메뉴" inert={open}>
+            {tabIndex >= 0 && (
+              <i className={styles.key} style={{ '--k': tabIndex } as React.CSSProperties} aria-hidden />
+            )}
             {TABS.map(tab => (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                aria-label={tab.label}
-                aria-current={pathname === tab.href ? 'page' : undefined}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden>
-                  <path d={tab.d} />
-                </svg>
-                <span>
-                  <b>{tab.label}</b>
-                </span>
-              </Link>
+              <Haptic key={tab.href} onPress={() => openTab(tab.href)}>
+                <Link
+                  href={tab.href}
+                  aria-label={tab.label}
+                  aria-current={tabPath === tab.href ? 'page' : undefined}
+                  onNavigate={e => {
+                    e.preventDefault()
+                    openTab(tab.href)
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden>
+                    <path d={tab.d} />
+                  </svg>
+                  <span>
+                    <b>{tab.label}</b>
+                  </span>
+                </Link>
+              </Haptic>
             ))}
           </nav>
         )}

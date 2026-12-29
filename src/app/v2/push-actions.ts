@@ -1,6 +1,7 @@
 'use server'
 
 import { prisma } from '@/lib/prisma'
+import { NOTIFICATION_KINDS, type NotificationKind } from '@/lib/push/kinds'
 import { sendPush, type StoredSubscription } from '@/lib/push/send'
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -45,6 +46,30 @@ export async function removePushSubscription(endpoint: string): Promise<Result> 
   } catch (error) {
     console.error('[push] 구독 삭제 실패:', error instanceof Error ? error.name : 'unknown')
     return { ok: false, error: '구독을 삭제하지 못했습니다.' }
+  }
+}
+
+/** 끈 종류만 돌려준다. */
+export async function loadDisabledNotifications(): Promise<{ ok: true; off: string[] } | { ok: false }> {
+  try {
+    const rows = await prisma.notificationSetting.findMany({ where: { enabled: false }, select: { kind: true } })
+    return { ok: true, off: rows.map(row => row.kind) }
+  } catch (error) {
+    console.error('[push] 알림 설정 읽기 실패:', error instanceof Error ? error.name : 'unknown')
+    return { ok: false }
+  }
+}
+
+export async function saveNotificationSetting(kind: NotificationKind, enabled: boolean): Promise<Result> {
+  if (!NOTIFICATION_KINDS.includes(kind) || typeof enabled !== 'boolean') {
+    return { ok: false, error: '설정이 올바르지 않습니다.' }
+  }
+  try {
+    await prisma.notificationSetting.upsert({ where: { kind }, create: { kind, enabled }, update: { enabled } })
+    return { ok: true }
+  } catch (error) {
+    console.error('[push] 알림 설정 저장 실패:', error instanceof Error ? error.name : 'unknown')
+    return { ok: false, error: '저장하지 못했습니다' }
   }
 }
 

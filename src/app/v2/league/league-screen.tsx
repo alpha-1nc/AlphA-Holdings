@@ -56,6 +56,7 @@ function Standings({ board }: { board: Board }) {
   const last = dates.length - 1
 
   let caption = ''
+  let spoken = ''
   const rival = boss?.rank === 1 ? players.find(p => p !== boss) : players[0]
   if (boss && rival) {
     const gap = Math.abs(value(boss, last)! - value(rival, last)!).toFixed(1)
@@ -65,13 +66,13 @@ function Standings({ board }: { board: Board }) {
     const best = players
       .filter(p => p !== boss && p.series[scrub] !== null)
       .sort((a, b) => b.series[scrub]! - a.series[scrub]!)[0]
-    caption = [
-      koDate(dates[scrub]),
-      ...[boss, best].flatMap(p => {
+    caption = [boss, best]
+      .flatMap(p => {
         const v = p ? value(p, scrub) : null
         return p && v !== null ? [`${p.name} ${percent(v)}`] : []
-      }),
-    ].join(' · ')
+      })
+      .join(' · ')
+    spoken = [koDate(dates[scrub]), caption].filter(Boolean).join(' · ')
   }
 
   return (
@@ -82,8 +83,8 @@ function Standings({ board }: { board: Board }) {
           <span className={boss.rank === 1 ? styles.g : undefined}>{boss.rank}</span>위
         </div>
       )}
-      <div className={styles.mu}>{caption}</div>
-      <LeagueChart dates={dates} players={players} scrub={scrub} onScrub={setScrub} label={caption} />
+      <div className={styles.mu}>{caption || '\u00a0'}</div>
+      <LeagueChart dates={dates} players={players} scrub={scrub} onScrub={setScrub} label={spoken || caption} />
       {players.map(player => (
         <Row key={player.kind} player={player} value={value(player, last)!} />
       ))}

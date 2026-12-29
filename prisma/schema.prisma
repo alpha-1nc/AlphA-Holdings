@@ -467,3 +467,10 @@ model NotificationLog {
   key    String   @unique
   sentAt DateTime @default(now())
 }
+
+// ── v2: 알림 종류별 켜기/끄기 (행이 없으면 켜짐, 모든 기기에 적용) ──
+model NotificationSetting {
+  kind      String   @id // review | rank | failure | expiry
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @default(now()) @updatedAt
+}

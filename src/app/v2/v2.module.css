@@ -113,6 +113,20 @@
 .v2 .btnMain { background: var(--ink); color: var(--bg); }
 .note { margin: 8px 0; color: var(--mu); }
 
+/* 알림 */
+.card.ma { padding: 6px 18px; }
+.ma .pk { border: 0; }
+.ma b { font-weight: 650; }
+.sr { cursor: pointer; transition: opacity .25s; }
+.sr.off { opacity: .42; cursor: default; }
+.sw { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 99px; cursor: inherit; background: light-dark(#d3d4d3, #2b2d30); box-shadow: inset 0 1px 3px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .5)); transition: background-color .28s; }
+.sw::before { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: light-dark(#fff, #85888c); box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .32s var(--e), background-color .28s; }
+.sw:checked { background: var(--ink); }
+.sw:checked::before { transform: translateX(20px); background: var(--bg); }
+.sw:disabled { cursor: default; }
+.v2 .testPush { margin-top: 18px; }
+.v2 .bt.testPush:disabled { opacity: .42; }
+
 /* 관리 화면 */
 .sub .hd { top: 0; left: 0; right: 0; padding: calc(18px + env(safe-area-inset-top)) 14px 8px; background: var(--bg); transition: background-color .4s; }
 .sub .main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
@@ -161,25 +175,47 @@
 .big { font-size: 40px; line-height: 1.15; letter-spacing: -.03em; margin-top: 2px; }
 .lead { margin-bottom: 26px; }
 
+/* 햅틱: 버튼 위의 투명한 switch. 버튼 크기를 넘지 않는다. */
+.hap { position: relative; display: flex; }
+.hap > input { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.ibHap { flex: none; border-radius: 50%; }
+.ibHap:active > .ib { background: var(--ln); }
+.segItem { flex: 1; }
+
 /* 하단 도크 */
 .dock {
-  position: absolute; z-index: 3; left: 50%; bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px)); transform: translateX(-50%);
-  display: flex; gap: 2px; padding: 5px; border-radius: 22px;
-  background: color-mix(in srgb, var(--sf) 82%, transparent);
-  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
-  box-shadow: inset 0 1px 0 var(--edge), 0 0 0 1px var(--ln), 0 16px 36px -14px rgb(0 0 0 / .5);
+  position: absolute; z-index: 3; left: 50%; bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px)); transform: translateX(-50%);
+  display: flex; gap: 2px; padding: 6px 6px 9px; border-radius: 24px;
+  background: light-dark(rgb(236 236 234 / .12), rgb(40 42 46 / .1));
+  backdrop-filter: blur(12px) saturate(1.6); -webkit-backdrop-filter: blur(12px) saturate(1.6);
+  box-shadow: inset 0 2px 5px light-dark(rgb(0 0 0 / .13), rgb(0 0 0 / .5)), inset 0 0 0 1px light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .05)), 0 1px 0 light-dark(#fff, rgb(255 255 255 / .09)), 0 18px 34px -14px light-dark(rgb(0 0 0 / .28), rgb(0 0 0 / .8));
 }
-.v2 .dock a { flex: none; display: flex; align-items: center; height: 48px; padding: 0 17px; border-radius: 17px; color: var(--mu); transition: color .3s, transform .18s; }
-.v2 .dock a:active, .tap:active { transform: scale(.98); }
-.dock svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.dock span { display: block; overflow: hidden; width: 0; transition: width .42s var(--e); }
+.key {
+  position: absolute; left: 6px; top: 6px; width: 92px; height: 48px; border-radius: 18px;
+  background: linear-gradient(light-dark(#fff, #36383c), light-dark(#f3f3f1, #26282b));
+  box-shadow: inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / .17)), inset 0 0 0 1px light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .05)), 0 3px 0 light-dark(#bfc0bf, #17181a), 0 8px 12px -3px light-dark(rgb(0 0 0 / .2), rgb(0 0 0 / .7));
+  translate: calc(var(--k) * 58px);
+  transition: translate .42s var(--e), transform .32s cubic-bezier(.34, 1.7, .6, 1), box-shadow .22s;
+}
+.dock:has(.hap:active > [aria-current]) .key {
+  transform: translateY(2.5px);
+  box-shadow: inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / .1)), inset 0 0 0 1px light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .05)), 0 .5px 0 light-dark(#bfc0bf, #17181a), 0 2px 4px -1px light-dark(rgb(0 0 0 / .22), rgb(0 0 0 / .7));
+  transition-duration: .42s, .05s, .05s;
+}
+.v2 .dock a { flex: none; position: relative; display: flex; align-items: center; height: 48px; padding: 0 17px; border-radius: 18px; color: color-mix(in srgb, var(--ink) 72%, var(--mu)); transition: color .3s, transform .32s cubic-bezier(.34, 1.7, .6, 1), box-shadow .22s, background-color .22s; }
+.tap:active { transform: scale(.98); }
+.v2 .dock .hap:active > a[aria-current] { transform: translateY(2.5px); transition-duration: .3s, .05s; }
+.v2 .dock .hap:active > a:not([aria-current]) { color: var(--ink); background: light-dark(rgb(0 0 0 / .05), rgb(0 0 0 / .35)); box-shadow: inset 0 2px 5px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .8)); transition-duration: .05s; }
+.dock .hap:active > a:not([aria-current]) svg { transform: translateY(1.5px) scale(.95); }
+.dock svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.dock a span { display: block; overflow: hidden; width: 0; transition: width .42s var(--e); }
 .dock b { display: block; padding-left: 8px; white-space: nowrap; font-size: 14px; font-weight: 650; opacity: 0; transition: opacity .3s; }
 .v2 .dock a[aria-current] { color: var(--ink); }
 .dock a[aria-current] span { width: 36px; }
 .dock a[aria-current] b { opacity: 1; }
 
 /* 리그 */
-.ch { display: block; width: 100%; height: 132px; margin: 20px 0 8px; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ch { display: block; width: 100%; height: 132px; margin: 32px 0 8px; overflow: visible; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .row { border-top: 1px solid var(--ln); }
 .rowb { width: 100%; display: grid; grid-template-columns: 26px 1fr auto 72px; align-items: center; min-height: 54px; transition: transform .18s; }
 .rowv { text-align: right; }

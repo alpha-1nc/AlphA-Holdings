@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AccountKey, TodayAccount } from '@/lib/today/view'
 
 import { koDate, percent } from '../format'
+import { Haptic } from '../haptic'
 import styles from '../v2.module.css'
 import type { LeagueLine } from './league-line'
 import { TodayChart } from './today-chart'
@@ -69,7 +70,7 @@ function AccountSwitch({
   useLayoutEffect(() => {
     const el = box.current!
     const measure = () => {
-      const pressed = el.querySelector<HTMLElement>('[aria-pressed="true"]')!
+      const pressed = el.querySelector<HTMLElement>('[aria-pressed="true"]')!.parentElement!
       setMark({ width: pressed.offsetWidth, left: pressed.offsetLeft })
     }
     measure()
@@ -83,9 +84,11 @@ function AccountSwitch({
     <div ref={box} className={`${styles.seg} ${styles.sf} ${styles.acc}`}>
       {mark && <i style={{ width: mark.width, transform: `translateX(${mark.left}px)` }} />}
       {accounts.map(a => (
-        <button key={a.key} type="button" aria-pressed={a.key === value} onClick={() => onChange(a.key)}>
-          {a.label}
-        </button>
+        <Haptic key={a.key} className={styles.segItem} onPress={() => onChange(a.key)}>
+          <button type="button" aria-pressed={a.key === value} onClick={() => onChange(a.key)}>
+            {a.label}
+          </button>
+        </Haptic>
       ))}
     </div>
   )
@@ -158,7 +161,7 @@ export function TodayScreen({
 
   return (
     <>
-      <div className={styles.lab}>{scrub === null ? '투자금' : koDate(date)}</div>
+      <div className={styles.lab}>투자금</div>
       <div className={`${styles.big} ${styles.n}`}>{won(scrub === null ? day.total * progress : day.total)}</div>
       {firstNote ? (
         <div className={styles.mu}>{firstNote}</div>
@@ -171,6 +174,7 @@ export function TodayScreen({
       <TodayChart
         key={account.key}
         values={days.map(d => d.total)}
+        dates={dates}
         scrub={scrub}
         onScrub={setScrub}
         label={[koDate(date), won(day.total), firstNote ?? changeText].filter(Boolean).join(' · ')}
