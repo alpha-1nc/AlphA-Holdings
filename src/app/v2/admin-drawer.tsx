@@ -13,8 +13,9 @@ export const MANAGE_PAGES: { href: string; title: string; status: (d: AdminData)
     href: '/v2/manage/picks',
     title: 'AI 선수 종목',
     status: d => {
-      const count = Object.values(d.ai).filter(Boolean).length
-      return count > 0 ? `${count}명 등록` : '없음'
+      const { registered, review } = d.ai
+      if (review > 0) return `점검 필요 ${review}명`
+      return registered > 0 ? `${registered}명 등록` : '없음'
     },
   },
   {

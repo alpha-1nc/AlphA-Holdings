@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { normalizeTicker, type Market } from '@/lib/market/market-date'
-import type { PlayerKind } from './season'
+import { AI_WHERE, type PlayerKind } from './players'
 
 const BASE_INDEX = 100
 const TOLERANCE = 0.000001
@@ -62,7 +62,7 @@ interface Quotes {
   hasAnyPrice(ticker: string): boolean
 }
 
-async function loadQuotes(tickers: string[], end: Date, snapshots: Snapshot[]): Promise<Quotes> {
+export async function loadQuotes(tickers: string[], end: Date, snapshots: Snapshot[]): Promise<Quotes> {
   const rows = await prisma.dailyPrice.findMany({
     where: { ticker: { in: tickers } },
     select: { ticker: true, date: true, close: true },
@@ -97,7 +97,7 @@ async function loadQuotes(tickers: string[], end: Date, snapshots: Snapshot[]): 
   }
 }
 
-function multiplier(quotes: Quotes, holding: Holding, previous: Date, date: Date): number {
+export function multiplier(quotes: Quotes, holding: Holding, previous: Date, date: Date): number {
   if (holding.ticker === CASH) return 1
   const ratio = quotes.price(holding, date) / quotes.price(holding, previous)
   return holding.market === 'US' ? ratio * (quotes.rate(date) / quotes.rate(previous)) : ratio
@@ -206,8 +206,9 @@ function bossWeights(snapshot: Snapshot, quotes: Quotes, warnings: Set<string>):
 /** 선수의 PlayerPosition을 effectiveFrom 오름차순 묶음으로 */
 async function loadBatches(seasonId: string) {
   const players = await prisma.leaguePlayer.findMany({
-    where: { seasonId, kind: { in: ['CLAUDE', 'CHATGPT', 'CANDIDATES'] } },
+    where: { seasonId, OR: [AI_WHERE, { kind: 'CANDIDATES' }] },
     include: { positions: { orderBy: { effectiveFrom: 'asc' } } },
+    orderBy: { createdAt: 'asc' },
   })
 
   return players

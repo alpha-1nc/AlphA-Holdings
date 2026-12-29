@@ -8,6 +8,8 @@ import { callBroker } from '@/lib/broker/rate-limit'
 import { sanitizeError } from '@/lib/broker/sync-engine'
 import { tossGet } from '@/lib/broker/toss-client'
 import { getAdminData, type AdminData } from '@/lib/league/admin'
+import { addAiPlayer, PlayerError, removeAiPlayer, renameAiPlayer, restoreAiPlayer } from '@/lib/league/ai-players'
+import { isAiKind } from '@/lib/league/players'
 import { savePicks, type Pick, type PickPlayer } from '@/lib/league/save-picks'
 import { isDayFinished, marketDay, normalizeTicker, type Market } from '@/lib/market/market-date'
 
@@ -34,9 +36,9 @@ export async function submitPicks(
   player: PickPlayer,
   text: string,
   dryRun: boolean,
-): Promise<{ ok: boolean; effectiveFrom: string; picks: Pick[]; errors: string[] }> {
-  const failed = (message: string) => ({ ok: false, effectiveFrom: '', picks: [], errors: [message] })
-  if ((player !== 'CLAUDE' && player !== 'CHATGPT') || typeof text !== 'string' || typeof dryRun !== 'boolean') {
+): Promise<{ ok: boolean; keep: boolean; effectiveFrom: string; picks: Pick[]; errors: string[] }> {
+  const failed = (message: string) => ({ ok: false, keep: false, effectiveFrom: '', picks: [], errors: [message] })
+  if (typeof player !== 'string' || !isAiKind(player) || typeof text !== 'string' || typeof dryRun !== 'boolean') {
     return failed('입력이 올바르지 않습니다.')
   }
   try {
@@ -50,6 +52,36 @@ export async function submitPicks(
     console.error('[v2] 종목 등록 실패:', sanitizeError(error))
     return failed(sanitizeError(error))
   }
+}
+
+async function changePlayer(run: () => Promise<void>, ...args: unknown[]): Promise<Result> {
+  if (args.some(a => typeof a !== 'string')) return { ok: false, error: '입력이 올바르지 않습니다.' }
+  try {
+    await run()
+  } catch (error) {
+    if (error instanceof PlayerError) return { ok: false, error: error.message }
+    console.error('[v2] AI 선수 변경 실패:', sanitizeError(error))
+    return { ok: false, error: `저장하지 못했습니다: ${sanitizeError(error)}` }
+  }
+  revalidatePath('/v2/league')
+  revalidatePath('/v2/manage/picks')
+  return { ok: true }
+}
+
+export async function addPlayer(name: string) {
+  return changePlayer(() => addAiPlayer(name), name)
+}
+
+export async function renamePlayer(kind: string, name: string) {
+  return changePlayer(() => renameAiPlayer(kind, name), kind, name)
+}
+
+export async function removePlayer(kind: string) {
+  return changePlayer(() => removeAiPlayer(kind), kind)
+}
+
+export async function restorePlayer(kind: string) {
+  return changePlayer(() => restoreAiPlayer(kind), kind)
 }
 
 async function findProfileLabel() {

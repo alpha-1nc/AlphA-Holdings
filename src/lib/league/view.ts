@@ -3,12 +3,12 @@ import { kstDayStart } from '@/lib/kst-date'
 import { loadNames } from '@/lib/names'
 import { findSyncWatchlist } from '@/lib/watchlist'
 import { compute } from './compute'
-import { PLAYERS, SEASON, type PlayerKind } from './season'
+import { DEFAULT_AI, isAiKind, PLAYERS, playerName, sortRoster, type PlayerKind } from './players'
+import { SEASON } from './season'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const TOLERANCE = 0.000001
 const MAX_CONTRIBUTIONS = 6
-const ROSTER: PlayerKind[] = ['BOSS', 'CLAUDE', 'CHATGPT', 'SP500', 'CANDIDATES', 'BOSS_FROZEN']
 
 export interface ViewPlayer {
   kind: PlayerKind
@@ -36,11 +36,26 @@ export type LeagueView =
 
 interface PlayerSeries {
   kind: PlayerKind
+  /** AI 선수의 displayName */
+  name: string
+  createdAt?: Date
   days: Map<string, number>
 }
 
 const dayKey = (date: Date) => date.toISOString().slice(0, 10)
-const order = (kind: PlayerKind) => ROSTER.indexOf(kind)
+
+/** 저장된 성적을 standings에 넣는 모양으로 */
+export const toSeries = (p: {
+  kind: string
+  displayName: string
+  createdAt: Date
+  days: { date: Date; indexValue: number }[]
+}): PlayerSeries => ({
+  kind: p.kind as PlayerKind,
+  name: p.displayName,
+  createdAt: p.createdAt,
+  days: new Map(p.days.map(d => [dayKey(d.date), d.indexValue])),
+})
 
 /** BOSS와 똑같이 움직인 BOSS_FROZEN은 따로 보여 주지 않는다. */
 function hideFrozen(players: PlayerSeries[]): PlayerSeries[] {
@@ -57,12 +72,12 @@ function hideFrozen(players: PlayerSeries[]): PlayerSeries[] {
   return same ? players.filter(p => p !== frozen) : players
 }
 
-/** 그 날짜의 순위. 지수가 같으면 같은 순위 */
+/** 그 날짜의 순위. 지수가 같으면 같은 순위이고 players의 순서대로 세운다. */
 function rankAt(players: PlayerSeries[], date: string) {
   const rows = players
     .filter(p => p.days.has(date))
     .map(p => ({ kind: p.kind, value: p.days.get(date)! }))
-    .sort((a, b) => b.value - a.value || order(a.kind) - order(b.kind))
+    .sort((a, b) => b.value - a.value)
 
   const ranks = new Map<PlayerKind, number>()
   rows.forEach((row, i) => {
@@ -75,7 +90,7 @@ function rankAt(players: PlayerSeries[], date: string) {
 
 /** 마지막 날짜 순위대로 선수를 세운다. */
 export function standings(all: PlayerSeries[]) {
-  const players = hideFrozen(all.filter(p => p.days.size > 0))
+  const players = sortRoster(hideFrozen(all.filter(p => p.days.size > 0)))
   const dates = [...new Set(players.flatMap(p => [...p.days.keys()]))].sort()
   const last = dates.at(-1)
   if (!last) return { dates, players: [] }
@@ -91,10 +106,10 @@ export function standings(all: PlayerSeries[]) {
       const rank = now.ranks.get(kind)!
       // 모두 같은 지수였던 날(기준일)은 순위가 없었던 것으로 본다.
       const previous = before && !before.allSame ? before.ranks.get(kind) : undefined
-      const days = players.find(p => p.kind === kind)!.days
+      const { days, name } = players.find(p => p.kind === kind)!
       return {
         kind,
-        name: PLAYERS[kind],
+        name: playerName(kind, name),
         rank,
         change: previous === undefined ? null : previous - rank,
         series: dates.map(d => days.get(d) ?? null),
@@ -122,32 +137,46 @@ function topContributions(items: { ticker: string; value: number }[], nameOf: (t
 
 /** 선수별 준비 상태 */
 async function loadRoster(seasonId: string | undefined) {
-  const [positions, watchlist] = await Promise.all([
+  const [saved, watchlist] = await Promise.all([
     seasonId
-      ? prisma.playerPosition.findMany({
-          where: { player: { seasonId, kind: { in: ['CLAUDE', 'CHATGPT'] } } },
-          select: { ticker: true, effectiveFrom: true, player: { select: { kind: true } } },
-          orderBy: { effectiveFrom: 'desc' },
+      ? prisma.leaguePlayer.findMany({
+          where: { seasonId, removedAt: null },
+          select: {
+            kind: true,
+            displayName: true,
+            createdAt: true,
+            positions: { select: { ticker: true, effectiveFrom: true }, orderBy: { effectiveFrom: 'desc' } },
+          },
         })
       : [],
     findSyncWatchlist(),
   ])
 
-  const aiStatus = (kind: PlayerKind) => {
-    const mine = positions.filter(p => p.player.kind === kind)
-    const count = mine.filter(p => p.effectiveFrom.getTime() === mine[0].effectiveFrom.getTime() && p.ticker !== 'CASH').length
-    return count > 0 ? `${count}종목 등록` : '종목 없음'
-  }
   const candidates = watchlist.filter(w => w.ticker !== 'CASH' && w.addedCurrency !== 'JPY').length
-  const status: Record<PlayerKind, string> = {
+  const status: Record<keyof typeof PLAYERS, string> = {
     BOSS: '세 계좌',
-    CLAUDE: aiStatus('CLAUDE'),
-    CHATGPT: aiStatus('CHATGPT'),
     SP500: 'SPY',
     CANDIDATES: candidates > 0 ? `${candidates}종목` : '후보 없음',
     BOSS_FROZEN: '시작일에 자동 고정',
   }
-  return ROSTER.map(kind => ({ name: PLAYERS[kind], status: status[kind] }))
+  // 시즌을 만들기 전에는 기본 선수를 보여 준다.
+  const players: { kind: string; displayName: string; createdAt?: Date; positions: { ticker: string; effectiveFrom: Date }[] }[] = seasonId
+    ? saved
+    : Object.entries({ ...PLAYERS, ...DEFAULT_AI }).map(([kind, displayName]) => ({
+        kind,
+        displayName,
+        positions: [],
+      }))
+
+  return sortRoster(players).map(({ kind, displayName, positions }) => {
+    const count = positions.filter(
+      p => p.effectiveFrom.getTime() === positions[0].effectiveFrom.getTime() && p.ticker !== 'CASH',
+    ).length
+    return {
+      name: playerName(kind, displayName),
+      status: isAiKind(kind) ? (count > 0 ? `${count}종목 등록` : '종목 없음') : status[kind as keyof typeof PLAYERS],
+    }
+  })
 }
 
 /** DB에 저장된 성적만 읽는다. */
@@ -155,13 +184,9 @@ export async function getLeagueView(): Promise<LeagueView> {
   const today = kstDayStart()
   const season = await prisma.season.findUnique({
     where: { name: SEASON.name },
-    include: { players: { include: { days: { select: { date: true, indexValue: true } } } } },
+    include: { players: { where: { removedAt: null }, include: { days: { select: { date: true, indexValue: true } } } } },
   })
-  const series: PlayerSeries[] = (season?.players ?? []).map(p => ({
-    kind: p.kind as PlayerKind,
-    days: new Map(p.days.map(d => [dayKey(d.date), d.indexValue])),
-  }))
-  const { dates, players } = standings(series)
+  const { dates, players } = standings((season?.players ?? []).map(toSeries))
   const ended = today > SEASON.endDate
 
   if (ended && dates.length < 2) return { state: 'empty', message: `${SEASON.name} 시즌 기록이 없습니다.` }
@@ -204,7 +229,11 @@ export async function getLeaguePreview(start: string): Promise<LeagueView> {
 
   const result = await compute({ start: from, end: kstDayStart() })
   const { dates, players } = standings(
-    result.players.map(p => ({ kind: p.kind, days: new Map(p.days.map(d => [dayKey(d.date), d.indexValue])) })),
+    result.players.map(p => ({
+      kind: p.kind,
+      name: PLAYERS[p.kind as keyof typeof PLAYERS],
+      days: new Map(p.days.map(d => [dayKey(d.date), d.indexValue])),
+    })),
   )
   if (dates.length < 2) return { state: 'empty', message: '기록이 이틀 이상 있는 날짜를 골라 주세요.' }
 

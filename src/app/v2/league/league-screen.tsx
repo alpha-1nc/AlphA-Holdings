@@ -107,7 +107,7 @@ function Row({ player, value }: { player: ViewPlayer; value: number }) {
         onClick={() => setOpen(v => !v)}
       >
         <span className={`${styles.n} ${player.rank === 1 ? styles.g : styles.mu}`}>{player.rank}</span>
-        <span>{player.name}</span>
+        <span className={styles.rowName}>{player.name}</span>
         <span className={styles.mv}>
           {me && player.change ? `${player.change > 0 ? '▲' : '▼'}${Math.abs(player.change)}` : ''}
         </span>

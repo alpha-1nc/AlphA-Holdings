@@ -350,11 +350,13 @@ model LeaguePlayer {
   id          String           @id @default(cuid())
   seasonId    String
   season      Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
-  kind        String           // BOSS | BOSS_FROZEN | CLAUDE | CHATGPT | SP500 | CANDIDATES
+  kind        String           // BOSS | BOSS_FROZEN | CLAUDE | CHATGPT | AI_… | SP500 | CANDIDATES
   displayName String
   positions   PlayerPosition[]
   days        PlayerDaily[]
+  answers     PickAnswer[]
   createdAt   DateTime         @default(now())
+  removedAt   DateTime?
 
   @@unique([seasonId, kind])
 }
@@ -372,6 +374,19 @@ model PlayerPosition {
   createdAt     DateTime     @default(now())
 
   @@unique([playerId, effectiveFrom, ticker])
+}
+
+// ── v2: AI 선수에게 받은 답변 ──
+model PickAnswer {
+  id            String       @id @default(cuid())
+  playerId      String
+  player        LeaguePlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  kind          String       // PICK | KEEP
+  effectiveFrom DateTime
+  text          String
+  createdAt     DateTime     @default(now())
+
+  @@index([playerId, effectiveFrom])
 }
 
 // ── v2: 선수별 하루 성적 ──

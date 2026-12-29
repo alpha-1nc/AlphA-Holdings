@@ -2,34 +2,27 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-import type { PickPlayer } from '@/lib/league/save-picks'
+import type { AiCard } from '@/lib/league/ai-cards'
 
-import { submitPicks } from '../../actions'
+import { renamePlayer, submitPicks } from '../../actions'
+import { koDate } from '../../format'
 import styles from '../../v2.module.css'
+import { NameForm } from './name-form'
 
-interface Row {
-  ticker: string
-  name: string
-  weight: number
-}
+type Row = NonNullable<AiCard['current']>[number]
 
-export function PickCard({
-  player,
-  name,
-  current,
-  closed,
-  applyNote,
-  question,
-}: {
-  player: PickPlayer
-  name: string
-  current: Row[] | null
-  /** 지금 바꿀 수 없으면 버튼 대신 보여 줄 말 */
-  closed: string | null
-  applyNote: string | null
-  question: string
-}) {
-  const [draft, setDraft] = useState<{ text: string; picks: Row[] } | null>(null)
+export function PickCard({ card, onRemove }: { card: AiCard; onRemove: () => void }) {
+  const { kind, name, current, window: period, needsReview, keptOn, question } = card
+  const closed =
+    period.state !== 'closed'
+      ? null
+      : period.next
+        ? `${koDate(period.next)}부터 바꿀 수 있습니다`
+        : '이번 시즌은 더 바꿀 수 없습니다'
+  const applyNote =
+    period.state === 'open' && !period.preSeason ? `저장하면 ${koDate(period.start)}부터 적용됩니다` : null
+  const [draft, setDraft] = useState<{ text: string; keep: boolean; picks: Row[] } | null>(null)
+  const [renaming, setRenaming] = useState(false)
   const [busy, setBusy] = useState<'check' | 'save' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [notice, setNotice] = useState('')
@@ -49,9 +42,9 @@ export function PickCard({
     clear()
     setBusy(dryRun ? 'check' : 'save')
     try {
-      const result = await submitPicks(player, text, dryRun)
+      const result = await submitPicks(kind, text, dryRun)
       if (!result.ok) return setErrors(result.errors)
-      setDraft(dryRun ? { text, picks: result.picks } : null)
+      setDraft(dryRun ? { text, keep: result.keep, picks: result.picks } : null)
       setManual(null)
     } catch {
       setNotice('서버에 연결하지 못했습니다. 다시 눌러 주세요.')
@@ -86,14 +79,26 @@ export function PickCard({
     read.then(text => (text.trim() ? submit(text, true) : setNotice('복사한 답변이 없습니다')), openManual)
   }
 
-  const rows = draft?.picks ?? current
+  const rows = draft && !draft.keep ? draft.picks : current
+
+  const rename = async (next: string) => {
+    const result = await renamePlayer(kind, next)
+    if (!result.ok) return result.error
+    setRenaming(false)
+    return null
+  }
 
   return (
     <section className={`${styles.card} ${styles.sf}`}>
       <h2>
-        {name}
+        <span className={styles.who}>
+          {name}
+          {needsReview && <small>점검 필요</small>}
+        </span>
         <small>{draft ? '저장 전' : current ? `${current.length}종목` : '아직 없음'}</small>
       </h2>
+      {keptOn && <p className={styles.note}>{koDate(keptOn)} 점검, 유지</p>}
+      {draft?.keep && <p className={styles.note}>이번 분기는 그대로 유지합니다</p>}
       {rows && (
         <div className={styles.list}>
           {rows.map(r => (
@@ -174,6 +179,18 @@ export function PickCard({
           </ul>
         )}
       </div>
+      {renaming ? (
+        <NameForm initial={name} submitLabel="저장" onSubmit={rename} onCancel={() => setRenaming(false)} />
+      ) : (
+        <div className={styles.manage}>
+          <button type="button" aria-label={`${name} 이름 수정`} onClick={() => setRenaming(true)}>
+            이름 수정
+          </button>
+          <button type="button" aria-label={`${name} 삭제`} disabled={busy !== null} onClick={onRemove}>
+            삭제
+          </button>
+        </div>
+      )}
     </section>
   )
 }

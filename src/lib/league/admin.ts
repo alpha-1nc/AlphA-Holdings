@@ -3,13 +3,16 @@ import { kstDayStart } from '@/lib/kst-date'
 import { KIS_KEY_EXPIRY, KIS_KEY_EXPIRY_WARN_DAYS } from '@/lib/broker/kis-key-expiry'
 import { guessMarket, marketDay, normalizeTicker, type Market } from '@/lib/market/market-date'
 import { findSyncWatchlist } from '@/lib/watchlist'
-import { SEASON, type PlayerKind } from './season'
-import { standings } from './view'
+import { AI_WHERE } from './players'
+import { playersNeedingReview } from './review'
+import { SEASON } from './season'
+import { standings, toSeries } from './view'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
 export interface AdminData {
-  ai: Record<'CLAUDE' | 'CHATGPT', { effectiveFrom: string; picks: { ticker: string; name: string; weight: number }[] } | null>
+  /** registered는 종목을 등록한 AI 선수 수, review는 점검이 필요한 수 */
+  ai: { registered: number; review: number }
   candidates: { id: string; ticker: string; name: string; addedAt: string; change: number | null }[]
   past: { name: string; ranking: { name: string; rank: number; ret: number }[] }[]
   brokers: {
@@ -20,21 +23,12 @@ export interface AdminData {
   }[]
 }
 
-export async function loadAi(): Promise<AdminData['ai']> {
-  const load = async (kind: 'CLAUDE' | 'CHATGPT') => {
-    const where = { player: { kind, season: { name: SEASON.name } } }
-    const latest = await prisma.playerPosition.findFirst({ where, orderBy: { effectiveFrom: 'desc' } })
-    if (!latest) return null
-    const rows = await prisma.playerPosition.findMany({
-      where: { ...where, effectiveFrom: latest.effectiveFrom },
-      orderBy: { weight: 'desc' },
-    })
-    return {
-      effectiveFrom: latest.effectiveFrom.toISOString().slice(0, 10),
-      picks: rows.map(r => ({ ticker: r.ticker, name: r.name ?? r.ticker, weight: r.weight })),
-    }
-  }
-  return { CLAUDE: await load('CLAUDE'), CHATGPT: await load('CHATGPT') }
+async function loadAiSummary(): Promise<AdminData['ai']> {
+  const [registered, needing] = await Promise.all([
+    prisma.leaguePlayer.count({ where: { season: { name: SEASON.name }, ...AI_WHERE, positions: { some: {} } } }),
+    playersNeedingReview(),
+  ])
+  return { registered, review: needing.length }
 }
 
 export async function loadCandidates(): Promise<AdminData['candidates']> {
@@ -65,15 +59,10 @@ export async function loadPast(): Promise<AdminData['past']> {
   const seasons = await prisma.season.findMany({
     where: { endDate: { lt: kstDayStart() } },
     orderBy: { startDate: 'desc' },
-    include: { players: { include: { days: { select: { date: true, indexValue: true } } } } },
+    include: { players: { where: { removedAt: null }, include: { days: { select: { date: true, indexValue: true } } } } },
   })
   return seasons.flatMap(season => {
-    const { players } = standings(
-      season.players.map(p => ({
-        kind: p.kind as PlayerKind,
-        days: new Map(p.days.map(d => [d.date.toISOString().slice(0, 10), d.indexValue])),
-      })),
-    )
+    const { players } = standings(season.players.map(toSeries))
     if (players.length === 0) return []
     const ranking = players.map(p => ({
       name: p.name,
@@ -110,6 +99,6 @@ export async function loadBrokers(): Promise<AdminData['brokers']> {
 }
 
 export async function getAdminData(): Promise<AdminData> {
-  const [ai, candidates, past, brokers] = await Promise.all([loadAi(), loadCandidates(), loadPast(), loadBrokers()])
+  const [ai, candidates, past, brokers] = await Promise.all([loadAiSummary(), loadCandidates(), loadPast(), loadBrokers()])
   return { ai, candidates, past, brokers }
 }

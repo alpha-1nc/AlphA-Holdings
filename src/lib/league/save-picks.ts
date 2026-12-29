@@ -4,6 +4,7 @@ import { callBroker } from '@/lib/broker/rate-limit'
 import { sanitizeError } from '@/lib/broker/sync-engine'
 import { tossGet } from '@/lib/broker/toss-client'
 import type { Market } from '@/lib/market/market-date'
+import { DEFAULT_AI, isAiKind, quarterOf, type PlayerKind } from './players'
 import { ensureSeason, SEASON } from './season'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -13,7 +14,10 @@ const TICKER_PATTERN: Record<Market, RegExp> = {
 }
 const CURRENCY: Record<Market, string> = { US: 'USD', KR: 'KRW' }
 
-export type PickPlayer = 'CLAUDE' | 'CHATGPT'
+/** AI 선수의 kind */
+export type PickPlayer = PlayerKind
+
+const MAX_ANSWER_LENGTH = 20_000
 
 export interface Pick {
   ticker: string
@@ -65,6 +69,12 @@ function tableLines(text: string): SourceLine[] {
   const rest = lines.slice(header)
   const end = rest.findIndex(l => l.text && !l.text.includes('|'))
   return end === -1 ? rest : rest.slice(0, end)
+}
+
+/** 첫 코드 블록 내용이나 답변 전체가 "유지" 한 단어인지 */
+function isKeep(text: string) {
+  const block = text.match(/```[^\n]*\n([\s\S]*?)(```|$)/)?.[1]
+  return text.trim() === '유지' || block?.trim() === '유지'
 }
 
 function parsePicks(text: string) {
@@ -135,9 +145,6 @@ async function checkQuote(row: ParsedLine): Promise<string | null> {
   }
 }
 
-const quarterStart = (date: Date) =>
-  new Date(Date.UTC(date.getUTCFullYear(), Math.floor(date.getUTCMonth() / 3) * 3, 1))
-
 /** 적용일과, 분기 제한에 걸리는지, 교체할 적용 전 묶음을 정한다. */
 async function planSave(player: PickPlayer) {
   const today = kstDayStart()
@@ -145,7 +152,10 @@ async function planSave(player: PickPlayer) {
     where: { name: SEASON.name },
     include: { players: true },
   })
-  const playerId = season?.players.find(p => p.kind === player)?.id
+  const found = season?.players.find(p => p.kind === player)
+  const playerId = found?.id
+  // 시즌을 만들기 전에는 기본 AI 선수만 있다.
+  const exists = isAiKind(player) && (found ? !found.removedAt : Object.hasOwn(DEFAULT_AI, player))
   const bossId = season?.players.find(p => p.kind === 'BOSS')?.id
   const bossStarted = bossId ? (await prisma.playerDaily.count({ where: { playerId: bossId } })) > 0 : false
 
@@ -159,15 +169,18 @@ async function planSave(player: PickPlayer) {
     effectiveFrom = leagueDone ? new Date(today.getTime() + DAY_MS) : today
   }
 
+  /** 답변을 저장할 수 없는 이유 */
   const errors: string[] = []
+  /** 종목을 바꿀 수 없는 이유. 유지 답변은 막지 않는다. */
+  const changeErrors: string[] = []
   const pending: Date[] = []
   const ended = effectiveFrom > SEASON.endDate
   let applied = false
+  if (!exists) errors.push('없는 선수입니다')
   if (ended) errors.push('시즌이 끝나 적용할 수 없음')
 
   if (!preSeason && playerId) {
-    const from = quarterStart(effectiveFrom)
-    const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 3, 1))
+    const { from, to } = quarterOf(effectiveFrom)
     const batches = await prisma.playerPosition.findMany({
       where: { playerId, effectiveFrom: { gte: from, lt: to } },
       select: { effectiveFrom: true },
@@ -180,14 +193,14 @@ async function planSave(player: PickPlayer) {
       })
       if (used) {
         applied = true
-        errors.push('이번 분기에 이미 적용된 구성이 있음 (분기마다 한 번만 변경 가능)')
+        changeErrors.push('이번 분기에 이미 적용된 구성이 있음 (분기마다 한 번만 변경 가능)')
         break
       }
       pending.push(batch.effectiveFrom)
     }
   }
 
-  return { preSeason, effectiveFrom, ended, applied, pending, errors }
+  return { playerId, preSeason, effectiveFrom, ended, applied, pending, errors, changeErrors }
 }
 
 export type PickWindow =
@@ -203,8 +216,7 @@ export async function pickWindow(player: PickPlayer): Promise<PickWindow> {
   const { preSeason, effectiveFrom, ended, applied } = await planSave(player)
   if (ended) return { state: 'closed', next: null }
 
-  const from = quarterStart(effectiveFrom)
-  const nextStart = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 3, 1))
+  const nextStart = quarterOf(effectiveFrom).to
   const next = nextStart > SEASON.endDate ? null : dateKey(nextStart)
   if (applied) return { state: 'closed', next }
 
@@ -219,7 +231,13 @@ export async function pickWindow(player: PickPlayer): Promise<PickWindow> {
 }
 
 export async function savePicks({ player, text, dryRun }: { player: PickPlayer; text: string; dryRun: boolean }) {
-  const { rows, errors } = parsePicks(text)
+  if (text.length > MAX_ANSWER_LENGTH) {
+    const message = `답변이 너무 깁니다 (최대 ${MAX_ANSWER_LENGTH.toLocaleString('ko-KR')}자)`
+    return { ok: false, keep: false, effectiveFrom: '', picks: [] as Pick[], errors: [message] }
+  }
+
+  const keep = isKeep(text)
+  const { rows, errors } = keep ? { rows: [], errors: [] as string[] } : parsePicks(text)
   for (const row of rows) {
     const error = await checkQuote(row)
     if (error) errors.push(error)
@@ -227,6 +245,11 @@ export async function savePicks({ player, text, dryRun }: { player: PickPlayer; 
 
   const plan = await planSave(player)
   errors.push(...plan.errors)
+  if (!keep) errors.push(...plan.changeErrors)
+  else {
+    const held = plan.playerId ? await prisma.playerPosition.count({ where: { playerId: plan.playerId } }) : 0
+    if (plan.preSeason || held === 0) errors.push('처음에는 종목을 골라야 합니다')
+  }
 
   const picks: Pick[] = rows.map(({ ticker, market, name, percent }) => ({
     ticker,
@@ -239,16 +262,27 @@ export async function savePicks({ player, text, dryRun }: { player: PickPlayer; 
   if (errors.length === 0 && !dryRun) {
     const season = await ensureSeason()
     const playerId = season.players.find(p => p.kind === player)!.id
-    await prisma.$transaction([
+    const answer = { playerId, kind: keep ? 'KEEP' : 'PICK', effectiveFrom: plan.effectiveFrom, text }
+
+    if (keep) {
+      const { from, to } = quarterOf(plan.effectiveFrom)
+      await prisma.$transaction([
+        prisma.pickAnswer.deleteMany({ where: { playerId, kind: 'KEEP', effectiveFrom: { gte: from, lt: to } } }),
+        prisma.pickAnswer.create({ data: answer }),
+      ])
+    } else {
       // 같은 적용일 묶음과, 이번 분기의 아직 적용 전인 묶음을 교체한다.
-      prisma.playerPosition.deleteMany({
-        where: { playerId, effectiveFrom: { in: [plan.effectiveFrom, ...plan.pending] } },
-      }),
-      prisma.playerPosition.createMany({
-        data: picks.map(p => ({ ...p, playerId, effectiveFrom: plan.effectiveFrom })),
-      }),
-    ])
+      const replaced = { in: [plan.effectiveFrom, ...plan.pending] }
+      await prisma.$transaction([
+        prisma.playerPosition.deleteMany({ where: { playerId, effectiveFrom: replaced } }),
+        prisma.playerPosition.createMany({
+          data: picks.map(p => ({ ...p, playerId, effectiveFrom: plan.effectiveFrom })),
+        }),
+        prisma.pickAnswer.deleteMany({ where: { playerId, kind: 'PICK', effectiveFrom: replaced } }),
+        prisma.pickAnswer.create({ data: answer }),
+      ])
+    }
   }
 
-  return { ok: errors.length === 0, effectiveFrom, picks, errors }
+  return { ok: errors.length === 0, keep, effectiveFrom, picks, errors }
 }

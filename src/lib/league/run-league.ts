@@ -4,7 +4,8 @@ import { kstDayStart } from '@/lib/kst-date'
 import { guessMarket, normalizeTicker, type Market } from '@/lib/market/market-date'
 import { findSyncWatchlist } from '@/lib/watchlist'
 import { compute } from './compute'
-import { ensureSeason, SEASON, type PlayerKind } from './season'
+import type { PlayerKind } from './players'
+import { ensureSeason, SEASON } from './season'
 
 /** 동기화 프로필의 관심종목이 바뀌었으면 오늘부터 적용할 동일 비중 묶음을 만든다. */
 async function recordCandidates(playerId: string, today: Date, warnings: string[]) {
