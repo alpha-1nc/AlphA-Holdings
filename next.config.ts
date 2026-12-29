@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import withPWA from "next-pwa";
 
 /**
  * Cloudflare / 리버스 프록시 뒤에서 접속할 때 브라우저 Origin(공개 도메인)과
@@ -39,13 +38,14 @@ const nextConfig: NextConfig = {
     },
   }),
   turbopack: {},
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+    ];
+  },
 };
 
-export default withPWA({
-  dest: "public",
-  disable: process.env.NODE_ENV === "development",
-  register: true,
-  skipWaiting: true,
-  // next-pwa가 의존하는 next 타입과 프로젝트 next 타입이 달라 단언 필요
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-})(nextConfig as any);
+export default nextConfig;

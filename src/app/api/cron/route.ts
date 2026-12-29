@@ -13,6 +13,7 @@ import { runLeague } from '@/lib/league/run-league'
 import { checkCronSecret } from '@/lib/cron-secret'
 import { acquireJobLock, releaseJobLock } from '@/lib/job-lock'
 import { kstDateKey } from '@/lib/kst-date'
+import { runNotifications } from '@/lib/push/notify'
 
 const STEPS = ['DAILY', 'ORDERS', 'PRICES', 'DECISIONS', 'LEAGUE'] as const
 
@@ -28,9 +29,12 @@ export async function GET(request: Request) {
   if (!acquireJobLock()) {
     return NextResponse.json({ ok: false, error: '이미 실행 중' }, { status: 409 })
   }
+  const startedAt = new Date()
   try {
     return await runCron()
   } finally {
+    // 건너뛰거나 일찍 끝나도 확인한다. 알림의 실패는 응답에 영향을 주지 않는다.
+    await runNotifications(startedAt)
     releaseJobLock()
   }
 }

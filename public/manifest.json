@@ -1,11 +1,13 @@
 {
+  "id": "/",
   "name": "AlphA Holdings",
   "short_name": "Holdings",
   "description": "AlphA Holdings 포트폴리오 관리",
-  "start_url": "/",
+  "start_url": "/v2/today",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#101112",
+  "theme_color": "#101112",
   "orientation": "portrait",
   "icons": [
     {

@@ -451,3 +451,19 @@ model SyncLog {
 
   @@index([dateKey, source])
 }
+
+// ── v2: 앱 알림 구독 ──
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+// ── v2: 보낸 알림 (같은 알림을 두 번 보내지 않는다) ──
+model NotificationLog {
+  id     String   @id @default(cuid())
+  key    String   @unique
+  sentAt DateTime @default(now())
+}

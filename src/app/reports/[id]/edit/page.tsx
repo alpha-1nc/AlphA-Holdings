@@ -679,7 +679,7 @@ export default function EditReportPage() {
             .then((data) => {
                 if (!data) {
                     toast.error("리포트를 찾을 수 없습니다.");
-                    router.push("/");
+                    router.push("/old");
                     return;
                 }
                 setReport(data as Report & { portfolioItems: PortfolioItem[]; newInvestments?: NewInvestment[] });

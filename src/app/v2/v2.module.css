@@ -95,6 +95,7 @@
 .dopen .drawer { transform: none; visibility: visible; transition: transform .46s var(--e), background-color .4s; }
 
 .q { border-bottom: 1px solid var(--ln); }
+.v2 .oldApp { display: flex; align-items: center; min-height: 44px; margin-top: 32px; font-size: 13px; color: var(--mu); text-decoration: none; }
 .v2 .qh { width: 100%; min-height: 60px; display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; }
 .qh small { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--mu); text-align: right; }
 .qh svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--mu); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

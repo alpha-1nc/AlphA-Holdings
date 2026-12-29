@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { MenuToggleIcon } from '@/components/layout/menu-toggle-icon'
 
 import { AdminDrawer, MANAGE_PAGES } from './admin-drawer'
+import { registerAndSync } from './push-client'
 import { THEME_KEY } from './theme'
 import { TitleContext } from './title-context'
 import { useFixedPage } from './use-fixed-page'
@@ -72,6 +73,9 @@ export function V2Shell({ children }: { children: React.ReactNode }) {
   const isSub = manage !== undefined || isStock
   const [pageTitle, setPageTitle] = useState('')
   useFixedPage()
+  useEffect(() => {
+    void registerAndSync()
+  }, [])
   const entry = useRef(pathname)
   const movedInApp = useRef(false)
 

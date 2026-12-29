@@ -22,6 +22,7 @@ export function useLogoHomeCinematic() {
     const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 포털은 브라우저에서 열린 뒤에만 그린다.
         setMounted(true);
     }, []);
 
@@ -35,7 +36,7 @@ export function useLogoHomeCinematic() {
     useEffect(() => {
         if (phase !== "fadeout") return;
         const t = setTimeout(() => {
-            router.push("/");
+            router.push("/old");
             setPhase("idle");
         }, FADEOUT_MS);
         return () => clearTimeout(t);

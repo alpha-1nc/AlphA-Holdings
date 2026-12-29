@@ -6,9 +6,16 @@ import { useCallback, useEffect, useState, useTransition } from 'react'
 import type { AdminData } from '@/lib/league/admin'
 
 import { loadAdmin } from './actions'
+import { isPushOn } from './push-client'
 import styles from './v2.module.css'
 
-export const MANAGE_PAGES: { href: string; title: string; status: (d: AdminData) => string }[] = [
+/** status는 서버 자료로, deviceStatus는 이 기기의 상태로 정한다. */
+export const MANAGE_PAGES: {
+  href: string
+  title: string
+  status?: (d: AdminData) => string
+  deviceStatus?: (pushOn: boolean) => string
+}[] = [
   {
     href: '/v2/manage/picks',
     title: 'AI 선수 종목',
@@ -42,12 +49,18 @@ export const MANAGE_PAGES: { href: string; title: string; status: (d: AdminData)
       return state === '정상' ? warning : `${state} · ${warning}`
     },
   },
+  {
+    href: '/v2/manage/alerts',
+    title: '알림',
+    deviceStatus: pushOn => (pushOn ? '켜짐' : '꺼짐'),
+  },
 ]
 
 export function AdminDrawer({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
   const [data, setData] = useState<AdminData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, startLoad] = useTransition()
+  const [pushOn, setPushOn] = useState<boolean | null>(null)
 
   const reload = useCallback(() => {
     startLoad(async () => {
@@ -63,7 +76,9 @@ export function AdminDrawer({ open, onNavigate }: { open: boolean; onNavigate: (
 
   // 열 때마다 새로 읽는다.
   useEffect(() => {
-    if (open) reload()
+    if (!open) return
+    reload()
+    void isPushOn().then(setPushOn)
   }, [open, reload])
 
   return (
@@ -80,13 +95,26 @@ export function AdminDrawer({ open, onNavigate }: { open: boolean; onNavigate: (
         <div key={page.href} className={styles.q}>
           <Link href={page.href} className={styles.qh} onClick={onNavigate}>
             {page.title}
-            <small>{data ? page.status(data) : pending ? '불러오는 중' : ''}</small>
+            <small>
+              {page.deviceStatus
+                ? pushOn === null
+                  ? ''
+                  : page.deviceStatus(pushOn)
+                : data
+                  ? page.status?.(data)
+                  : pending
+                    ? '불러오는 중'
+                    : ''}
+            </small>
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M9 5l7 7-7 7" />
             </svg>
           </Link>
         </div>
       ))}
+      <Link href="/old" className={styles.oldApp} onClick={onNavigate}>
+        이전 앱
+      </Link>
     </aside>
   )
 }

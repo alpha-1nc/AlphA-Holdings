@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import logo from "@assets/logo.png";
 import logoDark from "@assets/logo-dark.png";
+import { Sparkles } from "lucide-react";
 import { MAIN_NAV_ITEMS } from "@/lib/nav-items";
 import { useShell } from "@/components/layout/shell-context";
 
@@ -17,7 +18,7 @@ const SHELL_HEADER_HEIGHT = 72;
 function DrawerBrandBlock({ onNavigate }: { onNavigate: () => void }) {
   return (
     <Link
-      href="/"
+      href="/old"
       onClick={onNavigate}
       className="flex shrink-0 items-center gap-3 px-5 pb-5 transition-opacity hover:opacity-80"
       aria-label="AlphA Holdings 홈"
@@ -141,9 +142,16 @@ export function AppDrawer() {
             <DrawerBrandBlock onNavigate={closeDrawer} />
 
             <nav className="flex flex-col gap-2 px-4 pb-8">
+              <DrawerNavItem
+                href="/v2/today"
+                icon={Sparkles}
+                label="새 앱으로"
+                isActive={false}
+                onNavigate={closeDrawer}
+              />
               {MAIN_NAV_ITEMS.map(({ href, icon, shellLabel }) => {
                 const isActive =
-                  href === "/" ? pathname === "/" : pathname.startsWith(href);
+                  href === "/old" ? pathname === "/old" : pathname.startsWith(href);
                 return (
                   <DrawerNavItem
                     key={href}

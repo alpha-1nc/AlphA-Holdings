@@ -686,7 +686,7 @@ export default function NewQuarterlyReportPage() {
         try {
             await createReport(payload);
             toast.success("분기별 리포트가 저장되었습니다.");
-            router.push("/");
+            router.push("/old");
         } catch (err) {
             console.error("[분기별 리포트 저장 오류]", err);
             toast.error(err instanceof Error ? err.message : "저장 중 오류가 발생했습니다.");

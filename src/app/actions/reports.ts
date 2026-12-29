@@ -562,7 +562,7 @@ export async function createReport(payload: CreateReportPayload) {
     return created;
   });
 
-  revalidatePath("/");
+  revalidatePath("/old");
   revalidatePath("/monthly");
   revalidatePath("/quarterly");
   revalidatePath("/journal");
@@ -650,7 +650,7 @@ export async function updateReportFull(id: number, payload: CreateReportPayload)
     return updatedReport;
   });
 
-  revalidatePath("/");
+  revalidatePath("/old");
   revalidatePath("/monthly");
   revalidatePath("/quarterly");
   revalidatePath("/journal");
@@ -662,7 +662,7 @@ export async function updateReportFull(id: number, payload: CreateReportPayload)
 // ── 리포트 삭제 ────────────────────────────────────────────
 export async function deleteReport(id: number) {
   await prisma.report.delete({ where: { id } });
-  revalidatePath("/");
+  revalidatePath("/old");
   revalidatePath("/monthly");
   revalidatePath("/quarterly");
   revalidatePath("/journal");

@@ -171,7 +171,7 @@ export function TopNavbar() {
                 {/* Icon Navigation — 데스크톱만 상단 아이콘 줄; 모바일은 하단 탭 */}
                 <nav className="hidden items-center gap-0.5 md:flex md:gap-1.5">
                     {MAIN_NAV_ITEMS.map(({ href, icon, label }) => {
-                        const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
+                        const isActive = href === "/old" ? pathname === "/old" : pathname.startsWith(href);
                         return (
                             <NavIconButton
                                 key={href}

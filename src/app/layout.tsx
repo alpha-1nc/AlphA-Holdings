@@ -37,9 +37,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "AlphA Holdings — Report Archive",
+  title: "AlphA Holdings",
   description: "스냅샷 기반 개인 투자 리포트 아카이브",
-  manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -68,6 +67,8 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        {/* Cloudflare Access 뒤에서도 읽히도록 쿠키를 함께 보낸다. */}
+        <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
       </head>
       <body className="overflow-x-hidden bg-background font-sans antialiased">
