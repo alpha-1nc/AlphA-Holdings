@@ -142,6 +142,10 @@ export function TodayScreen({
   const when = scrub !== null ? '그날' : date === today ? '오늘' : koDate(date)
   // 바로 앞 기록이 하루 전이 아니면 무엇과 비교했는지 알려 준다.
   const since = at > 0 && Date.parse(date) - Date.parse(dates[at - 1]) !== DAY_MS ? dates[at - 1] : null
+  const onlyOne = days.length === 1
+  const firstNote = onlyOne
+    ? `${date === today ? '오늘' : koDate(date)} 첫 기록, 변화는 ${date === today ? '내일' : '다음 기록'}부터 나옵니다`
+    : null
   const changeText =
     day.change === null
       ? ''
@@ -155,33 +159,47 @@ export function TodayScreen({
     <>
       <div className={styles.lab}>{scrub === null ? '투자금' : koDate(date)}</div>
       <div className={`${styles.big} ${styles.n}`}>{won(scrub === null ? day.total * progress : day.total)}</div>
-      <div className={`${styles.n} ${tone(day.change ?? 0)}`}>
-        {changeText || ' '}
-        {changeText && since && <span className={styles.since}>{koDate(since)} 이후</span>}
-      </div>
+      {firstNote ? (
+        <div className={styles.mu}>{firstNote}</div>
+      ) : (
+        <div className={`${styles.n} ${tone(day.change ?? 0)}`}>
+          {changeText || ' '}
+          {changeText && since && <span className={styles.since}>{koDate(since)} 이후</span>}
+        </div>
+      )}
       <TodayChart
         key={account.key}
         values={days.map(d => d.total)}
         scrub={scrub}
         onScrub={setScrub}
-        label={[koDate(date), won(day.total), changeText].filter(Boolean).join(' · ')}
+        label={[koDate(date), won(day.total), firstNote ?? changeText].filter(Boolean).join(' · ')}
       />
       <AccountSwitch accounts={accounts} value={account.key} onChange={select} />
 
-      <div className={styles.lab}>{when} 왜 움직였나</div>
-      <div className={styles.why}>
-        {parts.map(part => (
-          <div key={part.label}>
-            {part.label}
-            <b className={`${styles.n} ${day.change === null ? styles.mu : tone(part.value)}`}>
-              {day.change === null ? '—' : signedWon(part.value)}
-            </b>
+      {!onlyOne && (
+        <>
+          <div className={styles.lab}>{when} 왜 움직였나</div>
+          <div className={styles.why}>
+            {parts.map(part => (
+              <div key={part.label}>
+                {part.label}
+                <b className={`${styles.n} ${day.change === null ? styles.mu : tone(part.value)}`}>
+                  {day.change === null ? '—' : signedWon(part.value)}
+                </b>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
       {Math.round(day.bought) > 0 && <div className={styles.skip}>산 금액 약 {about(day.bought)}원 제외</div>}
       {Math.round(day.sold) > 0 && <div className={styles.skip}>판 금액 약 {about(day.sold)}원 제외</div>}
       {day.methodChanged && <div className={styles.skip}>기록 방식이 바뀌어 비교하지 않았습니다</div>}
+      {day.connected.map(label => (
+        <div key={label} className={styles.skip}>
+          {label}
+          {label === '연금' ? '을' : '를'} 새로 연결해 비교에서 뺐습니다
+        </div>
+      ))}
 
       <div className={styles.holdings}>
         {(all ? order : order.slice(0, SHOWN)).map(({ ticker, name }) => {

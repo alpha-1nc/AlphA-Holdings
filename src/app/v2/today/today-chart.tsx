@@ -7,8 +7,8 @@ import styles from '../v2.module.css'
 const HEIGHT = 132
 const TOP = 18
 const BOTTOM = 118
-const LEFT = 2
-const PAD = 10
+/** 양 끝의 점(반지름 4.5)이 잘리지 않는 좌우 여백 */
+const SIDE = 6
 
 interface Props {
   values: number[]
@@ -33,14 +33,14 @@ export function TodayChart({ values, scrub, onScrub, label }: Props) {
 
   const min = Math.min(...values)
   const span = Math.max(...values) - min || 1
-  const step = (width - PAD) / Math.max(1, last)
-  const x = (i: number) => LEFT + i * step
+  // 기록이 하루뿐이면 점을 가운데에 둔다.
+  const x = (i: number) => (last === 0 ? width / 2 : SIDE + (i * (width - SIDE * 2)) / last)
   const y = (v: number) => BOTTOM - ((v - min) / span) * (BOTTOM - TOP)
   const at = scrub ?? last
 
   const move = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
-    const i = Math.round((e.clientX - box.left - LEFT) / ((box.width - PAD) / Math.max(1, last)))
+    const i = Math.round((e.clientX - box.left - SIDE) / ((box.width - SIDE * 2) / Math.max(1, last)))
     onScrub(Math.max(0, Math.min(last, i)))
   }
   const release = (e: React.PointerEvent) => {

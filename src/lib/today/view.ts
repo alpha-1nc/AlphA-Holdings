@@ -31,6 +31,8 @@ export interface TodayDay {
   bought: number
   sold: number
   methodChanged: boolean
+  /** 새로 연결해 비교에서 뺀 계좌 이름 */
+  connected: string[]
   items: Record<string, TodayItem>
 }
 
@@ -79,6 +81,8 @@ interface Move {
   fx: number
   trade: number
   method: number
+  /** 새로 연결한 계좌면 그 이름 */
+  connected?: string
 }
 
 function readPositions(raw: unknown): Map<string, Position> {
@@ -123,9 +127,23 @@ function methodChanged(before: Position[], after: Position[]): boolean {
 
 type Close = (ticker: string, currency: string, date: Date) => number | undefined
 type Traded = (ticker: string, from: Date, to: Date) => boolean
+type AccountTraded = (types: readonly string[], from: Date, to: Date) => boolean
+
+/** 앞 기록에 전혀 없다가 체결 없이 나타난 계좌. accountType → 계좌 이름 */
+function connectedAccounts(prev: Snap, cur: Snap, accountTraded: AccountTraded): Map<string, string> {
+  const connected = new Map<string, string>()
+  for (const { label, types } of ACCOUNTS) {
+    if (types === null) continue
+    const has = (snap: Snap) => [...snap.positions.values()].some(p => (types as readonly string[]).includes(p.account))
+    if (has(prev) || !has(cur) || accountTraded(types, prev.date, cur.date)) continue
+    for (const type of types) connected.set(type, label)
+  }
+  return connected
+}
 
 /** 바로 앞 기록과 비교한 종목별 변화 */
-function compare(prev: Snap, cur: Snap, close: Close, traded: Traded): Move[] {
+function compare(prev: Snap, cur: Snap, close: Close, traded: Traded, accountTraded: AccountTraded): Move[] {
+  const connected = connectedAccounts(prev, cur, accountTraded)
   const list0 = [...prev.positions.values()]
   const list1 = [...cur.positions.values()]
   const changed = new Set(
@@ -142,6 +160,8 @@ function compare(prev: Snap, cur: Snap, close: Close, traded: Traded): Move[] {
     const v1 = b?.v ?? 0
     const move: Move = { account, ticker, v0, v1, price: 0, fx: 0, trade: 0, method: 0 }
 
+    const label = connected.get(account)
+    if (label) return { ...move, method: v1 - v0, connected: label }
     if (changed.has(account)) return { ...move, method: v1 - v0 }
 
     const r0 = currency === 'USD' ? prev.rate : 1
@@ -201,7 +221,8 @@ function summarize(positions: Position[], moves: Move[] | null): TodayDay {
     fx,
     bought: sum([...trades.values()], t => Math.max(t, 0)),
     sold: -sum([...trades.values()], t => Math.min(t, 0)),
-    methodChanged: (moves ?? []).some(m => m.method !== 0),
+    methodChanged: (moves ?? []).some(m => m.method !== 0 && !m.connected),
+    connected: [...new Set((moves ?? []).flatMap(m => (m.connected ? [m.connected] : [])))],
     items,
   }
 }
@@ -233,7 +254,7 @@ export async function getTodayView(): Promise<TodayAccount[]> {
     }),
     prisma.transaction.findMany({
       where: { profileId, filledQuantity: { gt: 0 } },
-      select: { ticker: true, filledAt: true, orderedAt: true },
+      select: { ticker: true, accountType: true, filledAt: true, orderedAt: true },
     }),
     loadLabels(),
   ])
@@ -241,17 +262,14 @@ export async function getTodayView(): Promise<TodayAccount[]> {
   // US는 그날 미만, KR은 그날 이하의 가장 최근 종가
   const close: Close = (ticker, currency, date) =>
     prices.findLast(p => p.ticker === ticker && (currency === 'USD' ? p.date < date : p.date <= date))?.close
-  const traded: Traded = (ticker, from, to) =>
-    fills.some(f => {
-      const at = (f.filledAt ?? f.orderedAt).getTime()
-      return (
-        normalizeTicker(f.ticker) === ticker &&
-        at > from.getTime() + SNAPSHOT_OFFSET_MS &&
-        at <= to.getTime() + SNAPSHOT_OFFSET_MS
-      )
-    })
+  const between = (fill: { filledAt: Date | null; orderedAt: Date }, from: Date, to: Date) => {
+    const at = (fill.filledAt ?? fill.orderedAt).getTime()
+    return at > from.getTime() + SNAPSHOT_OFFSET_MS && at <= to.getTime() + SNAPSHOT_OFFSET_MS
+  }
+  const traded: Traded = (ticker, from, to) => fills.some(f => normalizeTicker(f.ticker) === ticker && between(f, from, to))
+  const accountTraded: AccountTraded = (types, from, to) => fills.some(f => types.includes(f.accountType) && between(f, from, to))
 
-  const moves = snaps.map((s, i) => (i === 0 ? null : compare(snaps[i - 1], s, close, traded)))
+  const moves = snaps.map((s, i) => (i === 0 ? null : compare(snaps[i - 1], s, close, traded, accountTraded)))
 
   moves.forEach((list, i) => {
     if (!list) return
