@@ -36,8 +36,8 @@ export async function submitPicks(
   player: PickPlayer,
   text: string,
   dryRun: boolean,
-): Promise<{ ok: boolean; keep: boolean; effectiveFrom: string; picks: Pick[]; errors: string[] }> {
-  const failed = (message: string) => ({ ok: false, keep: false, effectiveFrom: '', picks: [], errors: [message] })
+): Promise<{ ok: boolean; keep: boolean; effectiveFrom: string; picks: Pick[]; errors: string[]; warnings: string[] }> {
+  const failed = (message: string) => ({ ok: false, keep: false, effectiveFrom: '', picks: [], errors: [message], warnings: [] })
   if (typeof player !== 'string' || !isAiKind(player) || typeof text !== 'string' || typeof dryRun !== 'boolean') {
     return failed('입력이 올바르지 않습니다.')
   }

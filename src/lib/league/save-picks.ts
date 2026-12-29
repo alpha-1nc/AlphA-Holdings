@@ -4,6 +4,7 @@ import { callBroker } from '@/lib/broker/rate-limit'
 import { sanitizeError } from '@/lib/broker/sync-engine'
 import { tossGet } from '@/lib/broker/toss-client'
 import type { Market } from '@/lib/market/market-date'
+import { searchYahooQuotes, type YahooQuote } from '@/lib/market/yahoo-search'
 import { DEFAULT_AI, isAiKind, quarterOf, type PlayerKind } from './players'
 import { ensureSeason, SEASON } from './season'
 
@@ -145,6 +146,34 @@ async function checkQuote(row: ParsedLine): Promise<string | null> {
   }
 }
 
+const FUND_TYPES = new Set(['ETF', 'MUTUALFUND'])
+const FUND_NAME = /\b(ETF|ETN)\b/i
+
+/** 티커와 시장이 모두 같은 야후 검색 결과 */
+function sameListing(quote: YahooQuote, { ticker, market }: ParsedLine) {
+  const symbol = quote.symbol?.toUpperCase() ?? ''
+  if (market === 'KR') return /\.(KS|KQ)$/.test(symbol) && symbol.slice(0, -3) === ticker
+  // 야후의 미국 티커에는 점이 없다. 점이 있으면 다른 나라 시장이다.
+  return !symbol.includes('.') && symbol === ticker.replaceAll('.', '-')
+}
+
+/** ETF·ETN·펀드인지. 조회에 실패했거나 결과가 없으면 'unknown' */
+async function checkFund(row: ParsedLine): Promise<'fund' | 'stock' | 'unknown'> {
+  if (FUND_NAME.test(row.name)) return 'fund'
+  try {
+    const query = row.market === 'US' ? row.ticker.replaceAll('.', '-') : row.ticker
+    const matches = (await searchYahooQuotes(query)).filter(q => sameListing(q, row))
+    if (matches.length === 0) return 'unknown'
+    const fund = matches.some(
+      q => FUND_TYPES.has(q.quoteType?.toUpperCase() ?? '') || FUND_NAME.test(`${q.shortname ?? ''} ${q.longname ?? ''}`),
+    )
+    return fund ? 'fund' : 'stock'
+  } catch (error) {
+    console.warn(`[league] ETF 확인 실패 (${row.ticker}):`, sanitizeError(error))
+    return 'unknown'
+  }
+}
+
 /** 적용일과, 분기 제한에 걸리는지, 교체할 적용 전 묶음을 정한다. */
 async function planSave(player: PickPlayer) {
   const today = kstDayStart()
@@ -233,14 +262,19 @@ export async function pickWindow(player: PickPlayer): Promise<PickWindow> {
 export async function savePicks({ player, text, dryRun }: { player: PickPlayer; text: string; dryRun: boolean }) {
   if (text.length > MAX_ANSWER_LENGTH) {
     const message = `답변이 너무 깁니다 (최대 ${MAX_ANSWER_LENGTH.toLocaleString('ko-KR')}자)`
-    return { ok: false, keep: false, effectiveFrom: '', picks: [] as Pick[], errors: [message] }
+    return { ok: false, keep: false, effectiveFrom: '', picks: [] as Pick[], errors: [message], warnings: [] as string[] }
   }
 
   const keep = isKeep(text)
   const { rows, errors } = keep ? { rows: [], errors: [] as string[] } : parsePicks(text)
+  const warnings: string[] = []
   for (const row of rows) {
     const error = await checkQuote(row)
     if (error) errors.push(error)
+
+    const fund = await checkFund(row)
+    if (fund === 'fund') errors.push(`ETF는 고를 수 없습니다 (${row.ticker})`)
+    else if (fund === 'unknown') warnings.push(`ETF인지 확인하지 못했습니다 (${row.ticker})`)
   }
 
   const plan = await planSave(player)
@@ -284,5 +318,5 @@ export async function savePicks({ player, text, dryRun }: { player: PickPlayer; 
     }
   }
 
-  return { ok: errors.length === 0, keep, effectiveFrom, picks, errors }
+  return { ok: errors.length === 0, keep, effectiveFrom, picks, errors, warnings }
 }

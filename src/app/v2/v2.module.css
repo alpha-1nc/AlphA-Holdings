@@ -228,7 +228,7 @@
 .why > div:last-child { border-radius: 0 14px 14px 0; clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%); margin-left: -12px; padding-left: 28px; }
 .why b { display: block; font-size: 19px; }
 .skip { font-size: 12px; color: var(--mu); }
-.holdings { margin: 22px 0; }
+.holdings { margin: 0 0 22px; }
 .it small { display: block; font-size: 13px; color: var(--mu); }
 .v2 .more { width: 100%; min-height: 48px; font-size: 14px; color: var(--mu); border-top: 1px solid var(--ln); }
 .v2 .go { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 18px; border-radius: 16px; text-decoration: none; transition: transform .18s; }

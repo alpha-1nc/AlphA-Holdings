@@ -21,7 +21,7 @@ export function PickCard({ card, onRemove }: { card: AiCard; onRemove: () => voi
         : '이번 시즌은 더 바꿀 수 없습니다'
   const applyNote =
     period.state === 'open' && !period.preSeason ? `저장하면 ${koDate(period.start)}부터 적용됩니다` : null
-  const [draft, setDraft] = useState<{ text: string; keep: boolean; picks: Row[] } | null>(null)
+  const [draft, setDraft] = useState<{ text: string; keep: boolean; picks: Row[]; warnings: string[] } | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [busy, setBusy] = useState<'check' | 'save' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
@@ -44,7 +44,7 @@ export function PickCard({ card, onRemove }: { card: AiCard; onRemove: () => voi
     try {
       const result = await submitPicks(kind, text, dryRun)
       if (!result.ok) return setErrors(result.errors)
-      setDraft(dryRun ? { text, keep: result.keep, picks: result.picks } : null)
+      setDraft(dryRun ? { text, keep: result.keep, picks: result.picks, warnings: result.warnings } : null)
       setManual(null)
     } catch {
       setNotice('서버에 연결하지 못했습니다. 다시 눌러 주세요.')
@@ -112,6 +112,11 @@ export function PickCard({ card, onRemove }: { card: AiCard; onRemove: () => voi
           ))}
         </div>
       )}
+      {draft?.warnings.map(w => (
+        <div key={w} className={styles.skip}>
+          {w}
+        </div>
+      ))}
       {draft ? (
         <div className={styles.two}>
           <button

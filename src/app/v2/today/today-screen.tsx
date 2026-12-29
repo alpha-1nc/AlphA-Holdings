@@ -30,12 +30,13 @@ function tone(value: number) {
 /** 매매 금액은 천 원 단위의 어림값 */
 const about = (value: number) => (Math.round(value / 1000) * 1000 || Math.round(value)).toLocaleString('ko-KR')
 
-/** 0에서 1까지 올라간다. restart를 부르면 다시 센다. */
+/** 처음에는 1이다. restart를 부르면 0에서 1까지 올라간다. */
 function useCountUp() {
-  const [progress, setProgress] = useState(0)
+  const [progress, setProgress] = useState(1)
   const [run, setRun] = useState(0)
 
   useEffect(() => {
+    if (run === 0) return
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const from = performance.now()
     let frame = requestAnimationFrame(function tick(now) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { searchYahooQuotes } from "@/lib/market/yahoo-search";
 
 export const revalidate = 60;
 
@@ -66,26 +67,7 @@ async function searchYahooFinance(
   query: string,
   exchangeFilter: string[] | null,
 ): Promise<TickerSearchResult[]> {
-  const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&lang=en-US&region=US&quotesCount=10&newsCount=0&enableFuzzyQuery=false`;
-
-  const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0" },
-    signal: AbortSignal.timeout(3000),
-  });
-  if (!res.ok) throw new Error(`Yahoo HTTP ${res.status}`);
-
-  const data = (await res.json()) as {
-    quotes?: Array<{
-      symbol?: string;
-      shortname?: string;
-      longname?: string;
-      exchange?: string;
-      exchDisp?: string;
-      quoteType?: string;
-      currency?: string;
-    }>;
-  };
-  const quotes = data?.quotes ?? [];
+  const quotes = await searchYahooQuotes(query);
 
   return quotes
     .filter((q) => {
